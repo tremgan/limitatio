@@ -103,7 +103,7 @@ api.py                 /check, /qualifying
 | `tests/` | Kleene truth tables, the span guards, the property test over every predicate the baseline compiles off the real snapshot, and the end to end walkthrough. |
 | `.github/workflows/ci.yml` | ruff, pytest, then the eval gate, with the scoreboard written into the run summary. |
 | `.github/workflows/refresh.yml` | Monthly cron. Pulls the current SL, recompiles, and opens a pull request if anything moved, so the diff is the list of Limitationes that changed. |
-| `Dockerfile` | One image, uvicorn, the snapshot baked in. Nothing in it needs a secret. |
+| `Dockerfile` | One image on the uv base, uvicorn, the snapshot baked in at `/app/data`. Nothing in it needs a secret, because nothing in it compiles. |
 
 Three boundaries are worth defending if anyone asks. Segmentation is separate
 from extraction because markup is free and reliable while a model is neither.
@@ -135,12 +135,25 @@ forest.
 
 ## Usage
 
+Install it, or work on it:
+
+```bash
+uv pip install .                              # or: pip install .
+proviso-pull                                  # writes $PROVISO_DATA, default ./data
+```
+
 ```bash
 uv venv && uv pip install -e ".[dev]"
-uv run python -m proviso.pull --out data      # refresh the snapshot
 uv run pytest -q
 uv run python eval/run.py                     # scoreboard, writes EVAL.md
 uv run uvicorn proviso.api:app --reload
+```
+
+Snapshots are found through `PROVISO_DATA`, defaulting to `data/` under the
+working directory, so an installed wheel behaves the same as a checkout.
+
+```bash
+docker build -t proviso . && docker run -p 8000:8000 proviso
 ```
 
 ```bash

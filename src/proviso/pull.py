@@ -10,6 +10,7 @@ import argparse
 import datetime as dt
 import gzip
 import json
+import os
 import pathlib
 import time
 import urllib.request
@@ -19,6 +20,13 @@ FILTERS = f"{API}/filters"
 # urllib's default User-Agent is refused by the gateway.
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; proviso)", "Accept": "application/json"}
 PAGE_SIZE = 100
+
+
+def data_dir() -> pathlib.Path:
+    """Where snapshots live. Relative to the working directory, so this works
+    the same installed as a wheel or checked out, unlike a path built from
+    __file__."""
+    return pathlib.Path(os.environ.get("PROVISO_DATA", "data"))
 
 
 def _get(url: str, timeout: int = 60) -> dict:
@@ -90,11 +98,14 @@ def blocks(items: list[dict]) -> list[dict]:
     return out
 
 
-if __name__ == "__main__":
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--out", default="data", type=pathlib.Path)
+    ap.add_argument("--out", default=data_dir(), type=pathlib.Path)
     ap.add_argument("--month", default=None, help="YYYY-MM, defaults to today")
     a = ap.parse_args()
-    p = snapshot(a.out, a.month)
-    b = blocks(load(p))
-    print(f"{p}  {p.stat().st_size / 1e6:.1f} MB  {len(b)} limitation blocks")
+    path = snapshot(a.out, a.month)
+    print(f"{path}  {path.stat().st_size / 1e6:.1f} MB  {len(blocks(load(path)))} limitation blocks")
+
+
+if __name__ == "__main__":
+    main()

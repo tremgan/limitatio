@@ -3,7 +3,6 @@ so request time is pure predicate evaluation.
 """
 
 import functools
-import pathlib
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -12,8 +11,6 @@ from . import baseline, pull
 from .evaluate import report
 from .schema import Case, Limitatio
 
-DATA = pathlib.Path(__file__).parent.parent.parent / "data"
-
 app = FastAPI(title="proviso", description=__doc__)
 
 
@@ -21,7 +18,7 @@ app = FastAPI(title="proviso", description=__doc__)
 def store() -> dict[str, list[Limitatio]]:
     """trademark -> its limitation blocks, compiled."""
     out: dict[str, list[Limitatio]] = {}
-    for b in pull.blocks(pull.load(pull.latest(DATA))):
+    for b in pull.blocks(pull.load(pull.latest(pull.data_dir()))):
         lim = baseline.compile_block(b)
         bucket = out.setdefault(lim.trademark, [])
         if not any(x.indication_code == lim.indication_code and x.text == lim.text for x in bucket):

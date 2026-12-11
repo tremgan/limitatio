@@ -2,15 +2,36 @@
 name = "proviso"
 version = "0.1.0"
 description = "Compiles Swiss Spezialitaetenliste Limitatio prose into checkable conditions"
+readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "Remi Tregan" }]
+keywords = ["spezialitaetenliste", "limitatio", "kvv", "reimbursement", "nlp"]
+classifiers = [
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Scientific/Engineering :: Medical Science Apps.",
+  "Operating System :: OS Independent",
+]
 dependencies = ["pydantic>=2.9", "fastapi>=0.115", "uvicorn>=0.32"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3", "ruff>=0.8", "httpx2"]
 
+[project.scripts]
+proviso-pull = "proviso.pull:main"
+
+[project.urls]
+Repository = "https://github.com/tremgan/proviso"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/proviso"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/", "tests/", "eval/", "README.md", "pyproject.toml"]
 
 [tool.ruff]
 line-length = 100
