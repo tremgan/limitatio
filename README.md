@@ -23,9 +23,12 @@ blocks with >=1 condition   2718 (55%)
 mean span coverage           7.8%
 ```
 
-Span coverage is the honest headline: the rules claim under a tenth of the
-text, which is the gap a compiler has to close and the number it gets reported
-against.
+Span coverage is the number a compiler gets reported against, and the figure
+above is currently measured against the wrong denominator. It counts the whole
+block, including price-model and cross-reference prose that no condition should
+claim, so it understates the rules by roughly fourfold. Measured over
+condition-routed text the same Cabometyx block reads 56.5% rather than 14.3%.
+See defect 1 under the walkthrough.
 
 ## Design
 
@@ -112,6 +115,134 @@ changed text and the other is a per request guarantee that has to be
 reproducible. And the span is carried on every condition rather than discarded
 after parsing, because it is simultaneously the hallucination guard, the recall
 measure and the citation a physician needs in order to trust the answer.
+
+## One block, end to end
+
+`Cabometyx 20708.02`, the first-line combination indication, traced through
+`baseline.compile_block`. It exercises every route, so it is the example worth
+reading.
+
+**Stage 0.** One record out of `pull.blocks()`.
+
+```json
+{ "trademark": "Cabometyx", "mpid": "a5bc2cab-fd3e-4cc7-a50c-884afb2dd9ce",
+  "dosage": "Filmtabl 20 mg", "indication_code": "20708.02",
+  "valid_from": "2026-07-01", "valid_to": "2029-06-30",
+  "description": "<1496 chars of HTML>" }
+```
+
+```html
+<b>1L RCC in Kombination mit Nivolumab</b><br>
+(mit Preismodell)<br>
+In Kombination mit Nivolumab für die Erstlinienbehandlung des fortgeschrittenen (nicht
+resezierbaren oder metastasierenden) Nierenzellkarzinoms bei Erwachsenen mit
+intermediärem/ungünstigem Risikoprofil. Die maximale Dosierung von CABOMETYX beträgt
+40 mg täglich.<br>
+<br>
+Die Firma Ipsen Pharma Schweiz GmbH erstattet dem Krankenversicherer, ... [590 chars]<br>
+Eine Vergütung von CABOMETYX kann nur mit dem Kombinationspartner Nivolumab ... [470]<br>
+<br>
+Folgender Code ist an den Krankenversicherer zu übermitteln: 20708.02<br>
+```
+
+**Stage 1, `plain()`.** 1,496 chars of HTML to 1,449 chars of text. Tags
+dropped, entities unescaped, whitespace collapsed, and any raw `<` in a
+clinical threshold left alone.
+
+**Stage 2, `titles()`.** `["1L RCC in Kombination mit Nivolumab"]`
+
+**Stage 3, `segments()`.** Six strings, which is the step that means no model
+ever reads a document.
+
+```
+[0]  35  1L RCC in Kombination mit Nivolumab
+[1]  17  (mit Preismodell)
+[2] 263  In Kombination mit Nivolumab für die Erstlinienbehandlung ... 40 mg täglich.
+[3] 590  Die Firma Ipsen Pharma Schweiz GmbH erstattet dem Krankenversicherer, ...
+[4] 470  Eine Vergütung von CABOMETYX kann nur mit dem Kombinationspartner Nivolumab ...
+[5]  69  Folgender Code ist an den Krankenversicherer zu übermitteln: 20708.02
+```
+
+**Stage 4, `route()`.** Regex only, and the matched string is what decides.
+
+```
+[0] -> condition      fallthrough, no rule matched
+[1] -> condition      fallthrough, no rule matched
+[2] -> condition      fallthrough, no rule matched
+[3] -> payment        'erstattet dem Krankenversicherer'
+[4] -> cross_ref      'Kombinationspartner'
+[5] -> transmit       'Code ist an den Krankenversicherer zu übermitteln: 20708.02'
+```
+
+**Stage 6, `_conditions()`,** on the three condition segments only. Segment [1]
+yields nothing, segment [0] yields one leaf, and segment [2] yields five:
+
+```json
+{"span": "maximale Dosierung von CABOMETYX beträgt 40 mg täglich", "kind": "dose_ceiling", "mg": 40.0, "per": "day"}
+{"span": "Erwachsenen", "kind": "age", "min_years": 18.0, "max_years": null}
+{"span": "Erstlinienbehandlung", "kind": "line_of_therapy", "min_line": 1, "max_line": 1}
+{"span": "In Kombination mit Nivolumab", "kind": "combination_partner", "partner": "Nivolumab"}
+{"span": "intermediärem/ungünstigem Risikoprofil", "kind": "risk_profile", "any_of": ["intermediär", "ungünstig"]}
+```
+
+**Stage 7,** the assembled `Limitatio`. `entry` is `all_of` over six leaves,
+plus the non-predicate buckets:
+
+```json
+"obligations": [],
+"payment":    [{"span": "Die Firma Ipsen Pharma Schweiz GmbH erstattet ... [590 chars]"}],
+"cross_refs": [{"span": "Eine Vergütung von CABOMETYX kann nur ... [470 chars]", "partner": ""}],
+"requires_cost_approval": false,
+"transmit_code": "20708.02"
+```
+
+**Stage 8, the guards.**
+
+```
+spans.verify()                            -> []        no invented spans
+spans.coverage(entry, full text)          -> 14.29%
+spans.coverage(entry, condition segments) -> 56.47%    the honest denominator
+```
+
+**Stage 9, `report()`** with a 61 year old, second line, explicitly no partner,
+60 mg daily:
+
+```json
+{ "verdict": "violated",
+  "violated": ["in Kombination mit Nivolumab",
+               "maximale Dosierung von CABOMETYX beträgt 40 mg täglich",
+               "Erstlinienbehandlung",
+               "In Kombination mit Nivolumab"],
+  "missing":  ["intermediärem/ungünstigem Risikoprofil"] }
+```
+
+Four clauses contradicted, and the risk profile reported as missing rather than
+failed, because the case never stated one. That distinction is the point of the
+three-valued logic.
+
+### What this trace exposes
+
+Open defects, in the order they are worth fixing.
+
+1. **Coverage uses the wrong denominator.** It measures against the whole
+   block, including the refund paragraph and the cross-reference, which no
+   condition should ever claim. Here that reads 14.29% instead of 56.47%, so
+   the corpus headline above understates the rules roughly fourfold and is not
+   comparable between blocks, since a price model adds hundreds of characters
+   of unclaimable text. It should measure over condition-routed text.
+2. **The bolded title routes as a condition.** Segment [0] is a heading and it
+   produced a duplicate `combination_partner`. `titles()` already finds bold
+   runs, but `route()` sees plain text by then and cannot tell.
+3. **`(mit Preismodell)` routes as a condition and fires nothing.** It is a
+   marker that should set a `price_model` flag, and since the API's structured
+   `priceModel` field is null on every block, the prose is the only source and
+   that information is currently dropped.
+4. **`cross_refs[0].partner` is empty.** The partner regex expects "in
+   Kombination mit X" and this segment says "mit dem Kombinationspartner
+   Nivolumab", so the graph edge is recorded with no destination.
+5. **`1L` and `2L+` title abbreviations** are a separate vocabulary the
+   line-of-therapy rules only partly cover. It did not matter here because
+   segment [2] spells out `Erstlinienbehandlung`.
 
 ## Data
 
