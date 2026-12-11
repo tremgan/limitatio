@@ -1,0 +1,22 @@
+{
+  "name": "Metastatic RCC after first-line ipilimumab plus nivolumab",
+  "note": "The walkthrough case. Approved drug, approved disease, correct dose, and no entitlement under either Cabometyx indication block.",
+  "trademark": "Cabometyx",
+  "case": {
+    "age_years": 61,
+    "diagnosis": ["fortgeschrittenes Nierenzellkarzinom", "metastasiert"],
+    "line_of_therapy": 2,
+    "prior_therapies": [
+      {"name": "Ipilimumab", "outcome": "failed"},
+      {"name": "Nivolumab", "outcome": "failed"}
+    ],
+    "combination_partners": [],
+    "planned_dose_mg": 60,
+    "planned_dose_per": "day",
+    "prescriber_specialty": "Medizinische Onkologie"
+  },
+  "expected": {
+    "20708.01": "violated",
+    "20708.02": "violated"
+  }
+}
