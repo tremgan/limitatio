@@ -60,6 +60,59 @@ conditions. The prior-cost-approval requirement is a procedural flag. The price
 model paragraphs are mechanics between the company and the insurer, routed away
 by rule before anything tries to read them as patient criteria.
 
+## The parts
+
+Data flows in one direction, and every boundary exists because the two sides
+fail differently or run at different times.
+
+```
+SL JSON API
+   │  pull.py          fetch, flatten to one record per limitation block
+   ▼
+data/sl-YYYY-MM.json.gz
+   │  segment.py       strip markup, split into segments, route by rule
+   ▼
+segments tagged condition | obligation | payment | cost_approval | transmit | cross_ref
+   │  baseline.py      (or, later, the LLM compiler) conditions only
+   ▼
+Limitatio  ──► spans.py   verify every span, measure coverage
+   │
+   │  + Case
+   ▼
+evaluate.py            satisfied | violated | unknown, with the spans for each
+   │
+   ▼
+api.py                 /check, /qualifying
+```
+
+| module | what it does |
+|---|---|
+| `pull.py` | Pulls the Spezialitätenliste from the ePL API, writes a dated gzipped snapshot, and flattens the nested response to one record per limitation block with its product context. Also exposes `latest()` and `fetch_filters()`, the latter being the whole ATC tree in one call. |
+| `segment.py` | The deterministic half of parsing. Strips real HTML tags only, splits on the markup, and routes each segment to one of six buckets by regex. No model runs before this point, and it is why the model later sees sentences instead of documents. |
+| `schema.py` | The nine leaf condition types the live texts actually use, the boolean `all_of` and `any_of` nodes, the three non-predicate buckets, and the `Case`. This file is the contract between the compiler and the evaluator, so changing it is the only way to change what either can express. |
+| `baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without an API key and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`, which is the seam the LLM compiler drops into. |
+| `spans.py` | The two guards. `verify()` rejects any condition whose span is not a verbatim substring of the source, which catches invention. `coverage()` reports the share of source characters claimed by some span, which catches omission, and neither needs a label. |
+| `evaluate.py` | Kleene three-valued evaluation of a predicate against a case, plus `report()`, which returns the verdict together with the violated spans and the missing ones. Pure Python by design, so no model and no credentials are involved at request time. |
+| `synth.py` | Builds satisfying, ablated and contradicted cases from a predicate, for the property test. It can only exercise the evaluator, since cases derived from a predicate are consistent with a misparse. |
+| `api.py` | `POST /check` evaluates a case against one preparation's blocks and merges the general `.XX` block's duties into each answer. `POST /qualifying` inverts the question and scans every compiled predicate for the ones a case satisfies, which is the Art. 71a no-alternative test. `GET /healthz` reports corpus size. |
+
+| elsewhere | what it does |
+|---|---|
+| `eval/run.py` | Prints the scoreboard and writes `EVAL.md`. Exits non-zero on any span violation or if the condition yield falls below 40 per cent, which is what makes it a usable CI gate. |
+| `eval/cases/` | Cases written by reading the prose. These are the only ones that test the compiler rather than the evaluator. |
+| `tests/` | Kleene truth tables, the span guards, the property test over every predicate the baseline compiles off the real snapshot, and the end to end walkthrough. |
+| `.github/workflows/ci.yml` | ruff, pytest, then the eval gate, with the scoreboard written into the run summary. |
+| `.github/workflows/refresh.yml` | Monthly cron. Pulls the current SL, recompiles, and opens a pull request if anything moved, so the diff is the list of Limitationes that changed. |
+| `Dockerfile` | One image, uvicorn, the snapshot baked in. Nothing in it needs a secret. |
+
+Three boundaries are worth defending if anyone asks. Segmentation is separate
+from extraction because markup is free and reliable while a model is neither.
+Compiling is separate from evaluating because one is an offline cost per
+changed text and the other is a per request guarantee that has to be
+reproducible. And the span is carried on every condition rather than discarded
+after parsing, because it is simultaneously the hallucination guard, the recall
+measure and the citation a physician needs in order to trust the answer.
+
 ## Data
 
 The whole Spezialitätenliste comes from an open JSON API, no auth:
