@@ -16,9 +16,19 @@ Verdict = bool | None
 Trace = list[tuple[Any, Verdict]]
 
 
-def _contains(haystack: list[str], needles: list[str]) -> bool:
-    low = [h.lower() for h in haystack]
-    return any(n.lower() in h for n in needles for h in low)
+def _contains(recorded: list[str], concepts: list[str]) -> bool:
+    """Substring match in both directions, because which side is more verbose
+    varies: a case may record "metastasiertes Nierenzellkarzinom" against a
+    terse concept, or a terse "Nivolumab" against the Limitatio's much longer
+    "zielgerichteter Therapie gegen VEGF (vaskularer endothelialer ...)".
+
+    ponytail: lexical only, and it cannot connect "Sunitinib" to "zielgerichtete
+    Therapie gegen VEGF" because they share no characters. That is the concept
+    linking gap, and it is the next real piece of work, not a regex tweak.
+    """
+    rec = [r.lower() for r in recorded]
+    con = [c.lower() for c in concepts]
+    return any(c in r or r in c for c in con for r in rec)
 
 
 def _leaf(node: Any, case: Case) -> Verdict:

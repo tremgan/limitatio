@@ -68,3 +68,17 @@ def test_property_ablate_and_violate_every_leaf():
             bad = synth.violated(node, i)
             if bad is not None:
                 assert evaluate(node, bad) is False
+
+
+def test_prior_therapy_matches_in_both_directions():
+    """The Limitatio phrase is often longer than what a case records, and
+    sometimes shorter. Found by running the Cabometyx example by hand."""
+    from proviso.schema import PriorTherapy, PriorTherapyRecord
+
+    leaf = PriorTherapy(
+        span="nach vorangegangener zielgerichteter Therapie gegen VEGF",
+        any_of=["zielgerichteter Therapie gegen VEGF (vaskularer endothelialer Wachstumsfaktor)"],
+    )
+    terse = Case(prior_therapies=[PriorTherapyRecord(name="zielgerichteter Therapie gegen VEGF")])
+    assert evaluate(leaf, terse) is True
+    assert evaluate(leaf, Case(prior_therapies=[PriorTherapyRecord(name="Sunitinib")])) is False
