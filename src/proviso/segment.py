@@ -1,0 +1,79 @@
+"""Deterministic segmentation and routing of a Limitatio description.
+
+Measured over the 4,953 live limitation blocks (2026-12): 85% carry <br>, 48%
+carry a bold run, and splitting on the markup yields segments averaging 168
+characters with only 2 over 1,500. The markup does most of the parsing, so no
+model is needed before this point.
+"""
+
+import html as _html
+import re
+
+SPLIT = re.compile(r"<br\s*/?>|</p>|</div>|</li>|</tr>", re.IGNORECASE)
+
+# Only strip real tags. The source text carries raw unescaped "<" in clinical
+# thresholds such as "<25 nmol/l", and a greedy r"<[^>]+>" eats everything up to
+# the next genuine tag, silently deleting conditions. Found by spans.verify.
+_TAGS = (
+    "br|p|b|strong|em|i|u|a|span|div|ul|ol|li|table|thead|tbody|tr|td|th"
+    "|html|head|body|title|meta|link|font|sub|sup|h[1-6]|hr|center|o:p"
+)
+TAG = re.compile(rf"</?(?:{_TAGS})\b[^>]*>", re.IGNORECASE)
+DROP = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
+BOLD = re.compile(r"<(?:b|strong)>(.*?)</(?:b|strong)>", re.IGNORECASE | re.DOTALL)
+
+PAYMENT = re.compile(
+    r"Fabrikabgabepreis|erstattet dem Krankenversicherer|R(?:ü|ue)ckerstattung|Mehrwertsteuer",
+    re.IGNORECASE,
+)
+COST_APPROVAL = re.compile(r"bedarf der Kostengutsprache|Kostengutsprache durch den", re.IGNORECASE)
+TRANSMIT = re.compile(r"Code ist an den Krankenversicherer zu (?:ü|ue)bermitteln[:\s]*([\d.]+)", re.IGNORECASE)
+CROSS_REF = re.compile(r"dessen Limitation|in dessen Limitierung|Kombinationspartner", re.IGNORECASE)
+OBLIGATION = re.compile(
+    r"bis zur Progression|abzubrechen|ist die Behandlung|beschr(?:ä|ae)nkt|"
+    r"Therapieabbruch|nicht l(?:ä|ae)nger als",
+    re.IGNORECASE,
+)
+
+Route = str  # "payment" | "cost_approval" | "transmit" | "cross_ref" | "obligation" | "condition"
+
+
+def plain(html: str) -> str:
+    t = DROP.sub(" ", html or "")
+    return re.sub(r"\s+", " ", _html.unescape(TAG.sub(" ", t))).strip()
+
+
+def titles(html: str) -> list[str]:
+    """Bolded runs, which in practice hold the indication heading."""
+    return [plain(t) for t in BOLD.findall(html or "") if plain(t)]
+
+
+def segments(html: str) -> list[str]:
+    return [s for s in (plain(p) for p in SPLIT.split(html or "")) if s]
+
+
+def route(seg: str) -> Route:
+    """Cheap rules first. Only 'condition' segments need a model."""
+    if PAYMENT.search(seg):
+        return "payment"
+    if TRANSMIT.search(seg):
+        return "transmit"
+    if COST_APPROVAL.search(seg):
+        return "cost_approval"
+    if CROSS_REF.search(seg):
+        return "cross_ref"
+    if OBLIGATION.search(seg):
+        return "obligation"
+    return "condition"
+
+
+def split_routed(html: str) -> dict[Route, list[str]]:
+    out: dict[Route, list[str]] = {}
+    for s in segments(html):
+        out.setdefault(route(s), []).append(s)
+    return out
+
+
+def transmit_code(html: str) -> str | None:
+    m = TRANSMIT.search(plain(html))
+    return m.group(1) if m else None

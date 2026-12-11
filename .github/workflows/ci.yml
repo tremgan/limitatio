@@ -1,0 +1,18 @@
+name: ci
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv venv
+      - run: uv pip install -e ".[dev]"
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+      # Quality gate: fails the build on an invented condition or a yield regression.
+      - run: uv run python eval/run.py
+      - name: Publish the scoreboard
+        if: always()
+        run: cat EVAL.md >> "$GITHUB_STEP_SUMMARY"

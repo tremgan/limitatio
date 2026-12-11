@@ -1,0 +1,31 @@
+name: refresh
+on:
+  schedule:
+    - cron: "0 6 2 * *"   # the SL publishes monthly; check on the 2nd
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv venv
+      - run: uv pip install -e ".[dev]"
+      - name: Pull the current Spezialitaetenliste
+        run: uv run python -m proviso.pull --out data
+      - name: Recompile and score
+        run: uv run python eval/run.py
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: refresh/sl-snapshot
+          title: "Refresh the SL snapshot"
+          commit-message: "Refresh the SL snapshot"
+          body-path: EVAL.md
+          add-paths: |
+            data/*.json.gz
+            EVAL.md
