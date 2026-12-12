@@ -7,7 +7,11 @@ license = "MIT"
 authors = [{ name = "Remi Tregan" }]
 
 # Shares only the schema and the store's path helpers with the serving package.
-dependencies = ["proviso"]
+dependencies = [
+    "deltalake>=0.22",
+    "proviso",
+    "pyarrow>=17",
+]
 
 [project.optional-dependencies]
 # The model backend. Installed in the compile container and on the cluster,

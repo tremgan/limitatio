@@ -5,6 +5,7 @@ is a deployment error, not something to fix by compiling at startup.
 """
 
 import functools
+import gzip
 import json
 import os
 import pathlib
@@ -19,12 +20,12 @@ def data_dir() -> pathlib.Path:
 
 
 def artifact_path(month: str) -> pathlib.Path:
-    return data_dir() / f"predicates-{month}.json"
+    return data_dir() / f"predicates-{month}.json.gz"
 
 
 def latest_artifact(d: pathlib.Path | None = None) -> pathlib.Path:
     d = d or data_dir()
-    files = sorted(d.glob("predicates-*.json"))
+    files = sorted(d.glob("predicates-*.json.gz")) or sorted(d.glob("predicates-*.json"))
     if not files:
         raise FileNotFoundError(
             f"no compiled predicates in {d}; run `proviso-build` from the compile package"
@@ -34,7 +35,9 @@ def latest_artifact(d: pathlib.Path | None = None) -> pathlib.Path:
 
 def load(path: pathlib.Path | None = None) -> list[Limitatio]:
     p = path or latest_artifact()
-    return [Limitatio.model_validate(x) for x in json.loads(p.read_text(encoding="utf-8"))]
+    opener = gzip.open if p.suffix == ".gz" else open
+    with opener(p, "rt", encoding="utf-8") as f:
+        return [Limitatio.model_validate(x) for x in json.load(f)]
 
 
 @functools.lru_cache(maxsize=1)

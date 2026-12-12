@@ -6,50 +6,72 @@ clinic workstation with neither.
 """
 
 import argparse
-import json
 import pathlib
 import statistics
 
 from proviso.schema import Limitatio
 from proviso.store import artifact_path
 
-from . import baseline, pull, segment, spans
+from . import baseline, lake, pull, segment, spans
 
 
 def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[list[Limitatio], dict]:
     """Compile every block, rejecting any predicate with an unverifiable span.
+
+    One record per (trademark, indication code, text), which is the grain
+    serving needs: 52 rule texts are shared verbatim between a brand and its
+    generics with no indication code to separate them, so deduplicating on the
+    text alone loses the generic entirely.
+
+    Distinct texts are compiled once and reused, since that is the unit of work
+    and the expensive one when a model is doing it.
 
     A rejected compile is dropped and counted, never repaired: a span that is
     not in the source means the compiler invented a condition.
     """
     kept: list[Limitatio] = []
     rejected: list[dict] = []
-    seen: set[tuple[str | None, str]] = set()
+    seen: set[tuple[str, str | None, str]] = set()
+    by_text: dict[str, Limitatio | None] = {}
     cov: list[float] = []
 
     for b in blocks:
-        lim = compiler(b)
-        key = (lim.indication_code, lim.text)
-        if not lim.text or key in seen:
+        code = b.get("indication_code") or None
+        text = segment.plain(b.get("description") or "")
+        if not text:
+            continue
+        key = (b.get("trademark") or "", code, text)
+        if key in seen:
             continue
         seen.add(key)
-        if lim.entry:
-            bad = spans.verify(lim.entry, lim.text)
+
+        if text not in by_text:
+            lim = compiler(b)
+            bad = spans.verify(lim.entry, lim.text) if lim.entry else []
             if bad:
+                by_text[text] = None
                 rejected.append(
                     {"trademark": lim.trademark, "code": lim.indication_code, "spans": bad}
                 )
-                continue
-            if lim.entry.of:
-                cov.append(spans.coverage(lim.entry, condition_text(b["description"])))
-        kept.append(lim)
+            else:
+                by_text[text] = lim
+                if lim.entry and lim.entry.of:
+                    cov.append(spans.coverage(lim.entry, condition_text(b["description"])))
+        template = by_text[text]
+        if template is None:
+            continue
+        kept.append(
+            template.model_copy(
+                update={"trademark": b.get("trademark") or "", "indication_code": code}
+            )
+        )
 
     withent = [x for x in kept if x.entry and x.entry.of]
     cov = cov or [0.0]
     stats = {
         "blocks_in": len(blocks),
-        "distinct": len(seen),
-        "compiled": len(kept),
+        "records": len(kept),
+        "distinct_texts": len(by_text),
         "rejected": len(rejected),
         "rejected_detail": rejected[:20],
         "with_condition": len(withent),
@@ -69,26 +91,26 @@ def condition_text(html: str) -> str:
     return " ".join(segment.split_routed(html).get("condition", []))
 
 
-def write(lims: list[Limitatio], path: pathlib.Path) -> pathlib.Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps([x.model_dump(exclude_none=False) for x in lims], ensure_ascii=False, indent=0),
-        encoding="utf-8",
-    )
-    return path
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--snapshot", type=pathlib.Path, default=None)
     ap.add_argument("--out", type=pathlib.Path, default=None)
+    ap.add_argument(
+        "--no-lake", action="store_true", help="skip the Delta table, write only the export"
+    )
     a = ap.parse_args()
 
     snap = a.snapshot or pull.latest(pull.data_dir())
     month = snap.name.removeprefix("sl-").removesuffix(".json.gz")
     lims, stats = compile_all(pull.blocks(pull.load(snap)))
+
+    if not a.no_lake:
+        rows = lake.to_rows(lims, month=month, compiler="baseline")
+        stats["lake_version"] = lake.upsert(rows)
+        stats["lake_uri"] = lake.table_uri()
+
     out = a.out or artifact_path(month)
-    write(lims, out)
+    lake.export(lims, out)
     print(f"{snap.name} -> {out.name}")
     for k, v in stats.items():
         if k != "rejected_detail":

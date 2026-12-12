@@ -6,25 +6,25 @@ Compiler: `baseline` (rules only). Coverage is measured over condition-routed te
 |---|---|
 | snapshot | sl-2026-12.json.gz |
 | blocks in | 4953 |
-| distinct blocks | 1917 |
-| compiled | 1917 |
+| records (trademark, code, text) | 2255 |
+| distinct texts compiled | 1600 |
 | rejected on an unverifiable span | 0 |
-| blocks with >=1 condition | 1052 (55%) |
-| mean span coverage | 10.3% |
-| median span coverage | 7.7% |
-| requires cost approval | 604 |
-| payment segments routed out | 369 |
+| blocks with >=1 condition | 1138 (50%) |
+| mean span coverage | 9.7% |
+| median span coverage | 7.1% |
+| requires cost approval | 618 |
+| payment segments routed out | 377 |
 | cross-references captured | 27 |
-| transmit codes found | 386 |
+| transmit codes found | 389 |
 
 ## Conditions extracted by kind
 
 | kind | n |
 |---|---|
-| combination_partner | 678 |
-| age | 671 |
-| prescriber_specialty | 333 |
-| line_of_therapy | 176 |
+| age | 740 |
+| combination_partner | 714 |
+| prescriber_specialty | 344 |
+| line_of_therapy | 184 |
 | prior_therapy | 18 |
 | risk_profile | 7 |
 | dose_ceiling | 3 |

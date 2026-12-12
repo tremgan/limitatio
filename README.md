@@ -17,12 +17,12 @@ The LLM compiler is not written; it slots in behind `compile_block(block) ->
 Limitatio`, the signature `baseline.py` implements.
 
 ```
-limitation blocks as served   4953
-distinct (code, text) blocks  1917
-compiled                      1917
-rejected on a bad span           0
-blocks with >=1 condition     1052 (55%)
-mean span coverage            10.3%
+limitation blocks as served              4953
+records (trademark, code, text)          2255
+distinct texts compiled                  1600
+rejected on an unverifiable span            0
+records with >=1 condition               1138 (50%)
+mean span coverage                        9.7%
 ```
 
 Span coverage is the honest headline: the rules claim about a tenth of the
@@ -86,7 +86,13 @@ segments tagged condition | obligation | payment | cost_approval | transmit | cr
    │  spans.py           verify every span, measure coverage
    │  build.py           reject an unverifiable compile, write the artifact
    ▼
-data/predicates-YYYY-MM.json     ◄── the boundary. nothing crosses it but JSON.
+   │  lake.py            MERGE into Delta, prune delistings, export
+   ▼
+Delta table (local, or ADLS Gen2 via PROVISO_LAKE)   ◄── system of record
+   │                     time travel answers what changed between publications
+   │                     and evaluates against the text in force on a date
+   ▼
+data/predicates-YYYY-MM.json.gz  ◄── the boundary. nothing crosses it but JSON.
    │  store.py           load and index by trademark
    │
    │  + Case
@@ -105,7 +111,8 @@ api.py                   /check, /qualifying, /healthz
 | `segment.py` | The deterministic half of parsing. Strips real HTML tags only, splits on the markup, and routes each segment to one of six buckets by regex. No model runs before this point, and it is why the model later sees sentences instead of documents. |
 | `baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without a model and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`. |
 | `spans.py` | The two guards. `verify()` finds any condition whose span is not a verbatim substring of the source, which catches invention. `coverage()` reports the share of condition text claimed by some span, which catches omission, and neither needs a label. |
-| `build.py` | Compiles every block, drops and counts any predicate with an unverifiable span rather than repairing it, and writes `predicates-YYYY-MM.json`. `proviso-build`. |
+| `build.py` | Compiles every block, drops and counts any predicate with an unverifiable span rather than repairing it, writes the Delta table and the export. `proviso-build`. |
+| `lake.py` | Delta Lake through delta-rs, so no Spark and no JVM. `upsert()` MERGEs on `(trademark, indication_code, text_hash)` and prunes rules absent from the publication, which is how a delisting is detected, refusing to prune if the source has shrunk below 80 per cent in case a pull half failed. `changed_between()` answers what moved between two publications by time travel. `export()` writes the gzipped artifact the serving tier reads. |
 
 ### `serve/src/proviso`
 
@@ -123,6 +130,7 @@ api.py                   /check, /qualifying, /healthz
 |---|---|
 | `eval/run.py` | Prints the scoreboard and writes `EVAL.md`. Exits non-zero on a rejected compile or a condition yield below 40 per cent, which is what makes it a CI gate. |
 | `eval/cases/` | Cases written by reading the prose. The only ones that test the compiler rather than the evaluator. |
+| `tests/test_lake.py` | The two properties that justify a lakehouse table over a pair of JSON files: a changed rule becomes a new version with the superseded text still readable at its own version, and a delisting is detected. Plus the guard against a truncated pull emptying the table. |
 | `tests/test_boundary.py` | Asserts the serving package never names the compiler or a model library, that importing the API loads no compile module, and that the serving distribution declares no compile dependency. The boundary is enforced, not just intended. |
 | `docker/serve.Dockerfile` | The serving image. No model, no weights, no credentials, no GPU. 300 MB. |
 | `docker/compile.Dockerfile` | The compile image. Pulls, compiles, writes the artifact to a mounted volume. Carries the commented line where the model backend lands. |
@@ -266,6 +274,28 @@ Open defects, in the order they are worth fixing.
    line-of-therapy rules only partly cover. It did not matter here because
    segment [2] spells out `Erstlinienbehandlung`.
 
+## Storage
+
+Three forms, in one direction only.
+
+| | |
+|---|---|
+| `data/sl-YYYY-MM.json.gz` | The input. Committed, because a snapshot of the federal publication is a fact worth version controlling. |
+| Delta table | The system of record for compiled predicates. Local path by default, ADLS Gen2 via `PROVISO_LAKE`, read from Databricks. MERGE means an unchanged rule does not churn; time travel means a superseded text stays readable at the date it applied. |
+| `data/predicates-YYYY-MM.json.gz` | The serving export, 0.36 MB. Build output, so not committed. |
+
+Why a lakehouse for 2,255 rows, which is not scale: the useful questions are
+what changed between two publications, and which text was in force on a given
+treatment date. That is slowly-changing-dimension data, and MERGE plus time
+travel is what Delta is for. It is written through delta-rs, so there is no
+Spark, no JVM and no cluster, and the same code writes a local directory in
+development and ADLS in Azure.
+
+The serving tier never queries the table. It reads the export, because a
+request-time query against a lakehouse trades a guarantee for a network call,
+and because the machine holding patient data should not hold storage
+credentials.
+
 ## Data
 
 The whole Spezialitätenliste comes from an open JSON API, no auth:
@@ -291,7 +321,7 @@ forest.
 ```bash
 uv sync                                  # installs both workspace members
 uv run proviso-pull                      # SL -> data/sl-YYYY-MM.json.gz
-uv run proviso-build                      # -> data/predicates-YYYY-MM.json
+uv run proviso-build                      # -> Delta table + data/predicates-YYYY-MM.json.gz
 uv run pytest -q
 uv run python eval/run.py                 # scoreboard, writes EVAL.md
 uv run uvicorn proviso.api:app --reload

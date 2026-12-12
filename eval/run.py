@@ -22,10 +22,10 @@ def main(snapshot: pathlib.Path) -> int:
     rows = [
         ("snapshot", snapshot.name),
         ("blocks in", stats["blocks_in"]),
-        ("distinct blocks", stats["distinct"]),
-        ("compiled", stats["compiled"]),
+        ("records (trademark, code, text)", stats["records"]),
+        ("distinct texts compiled", stats["distinct_texts"]),
         ("rejected on an unverifiable span", stats["rejected"]),
-        ("blocks with >=1 condition", f"{len(withent)} ({len(withent) / stats['distinct']:.0%})"),
+        ("blocks with >=1 condition", f"{len(withent)} ({len(withent) / stats['records']:.0%})"),
         ("mean span coverage", f"{stats['coverage_mean']:.1%}"),
         ("median span coverage", f"{stats['coverage_median']:.1%}"),
         ("requires cost approval", sum(x.requires_cost_approval for x in lims)),
@@ -47,7 +47,7 @@ def main(snapshot: pathlib.Path) -> int:
     if violations:
         print(f"\nFAIL: {violations} blocks rejected on an unverifiable span")
         return 1
-    if len(withent) / stats["distinct"] < 0.40:
+    if len(withent) / stats["records"] < 0.40:
         print("\nFAIL: condition yield regressed below 40%")
         return 1
     return 0
