@@ -3,10 +3,10 @@
 import pathlib
 
 import pytest
-
-from proviso import baseline, pull, synth
+from proviso import synth
 from proviso.evaluate import evaluate, report
 from proviso.schema import Age, AllOf, AnyOf, Case, CombinationPartner, DoseCeiling
+from proviso_compile import baseline, pull
 
 A = Age(span="Erwachsenen", min_years=18)
 C = CombinationPartner(span="in Kombination mit Nivolumab", partner="Nivolumab")

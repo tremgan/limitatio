@@ -14,11 +14,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
-      - run: uv venv
-      - run: uv pip install -e ".[dev]"
+      - run: uv sync
       - name: Pull the current Spezialitaetenliste
-        run: uv run python -m proviso.pull --out data
-      - name: Recompile and score
+        run: uv run proviso-pull
+      - name: Recompile the predicates
+        run: uv run proviso-build
+      - name: Score
         run: uv run python eval/run.py
       - uses: peter-evans/create-pull-request@v7
         with:
@@ -28,4 +29,5 @@ jobs:
           body-path: EVAL.md
           add-paths: |
             data/*.json.gz
+            data/predicates-*.json
             EVAL.md

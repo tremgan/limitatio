@@ -3,7 +3,6 @@ import pathlib
 
 import pytest
 from fastapi.testclient import TestClient
-
 from proviso.api import app
 
 ROOT = pathlib.Path(__file__).parent.parent

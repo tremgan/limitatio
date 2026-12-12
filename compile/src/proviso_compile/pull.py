@@ -10,23 +10,17 @@ import argparse
 import datetime as dt
 import gzip
 import json
-import os
 import pathlib
 import time
 import urllib.request
+
+from proviso.store import data_dir
 
 API = "https://epl.bag.admin.ch/api/sl/public/medicinal-products"
 FILTERS = f"{API}/filters"
 # urllib's default User-Agent is refused by the gateway.
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; proviso)", "Accept": "application/json"}
 PAGE_SIZE = 100
-
-
-def data_dir() -> pathlib.Path:
-    """Where snapshots live. Relative to the working directory, so this works
-    the same installed as a wheel or checked out, unlike a path built from
-    __file__."""
-    return pathlib.Path(os.environ.get("PROVISO_DATA", "data"))
 
 
 def _get(url: str, timeout: int = 60) -> dict:

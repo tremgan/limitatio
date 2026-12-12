@@ -8,8 +8,7 @@ written by a human from the prose, which live in eval/cases/.
 
 from typing import Any
 
-from .evaluate import leaves
-from .schema import Case, Node, PriorTherapyRecord
+from .schema import Case, Node, PriorTherapyRecord, leaves
 
 # leaf kind -> the Case field it reads
 FIELD = {

@@ -10,7 +10,7 @@ clock once a request is complete, so the missing facts are the product.
 
 from typing import Any
 
-from .schema import Case, Node
+from .schema import Case, Node, leaves
 
 Verdict = bool | None
 Trace = list[tuple[Any, Verdict]]
@@ -89,12 +89,6 @@ def evaluate(node: Node, case: Case, trace: Trace | None = None) -> Verdict:
         v = _leaf(node, case)
     trace.append((node, v))
     return v
-
-
-def leaves(node: Node) -> list[Any]:
-    if node.kind in ("all_of", "any_of"):
-        return [x for c in node.of for x in leaves(c)]
-    return [node]
 
 
 def report(node: Node, case: Case) -> dict:
