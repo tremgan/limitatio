@@ -12,8 +12,7 @@ the rules miss.
 
 import re
 
-from . import segment
-from .schema import (
+from proviso.schema import (
     Age,
     AllOf,
     CombinationPartner,
@@ -27,6 +26,8 @@ from .schema import (
     PriorTherapy,
     RiskProfile,
 )
+
+from . import segment
 
 PER = {
     "täglich": "day",

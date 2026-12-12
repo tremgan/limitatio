@@ -5,3 +5,5 @@ __pycache__/
 .ruff_cache/
 mlruns/
 .DS_Store
+data/predicates-*
+data/lake/

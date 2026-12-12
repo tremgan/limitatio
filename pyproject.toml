@@ -1,16 +1,20 @@
-[project]
-name = "proviso"
-version = "0.1.0"
-description = "Compiles Swiss Spezialitaetenliste Limitatio prose into checkable conditions"
-requires-python = ">=3.12"
-dependencies = ["pydantic>=2.9", "fastapi>=0.115", "uvicorn>=0.32"]
+# Workspace root. Holds no package of its own: the two distributions are
+# serve/ and compile/, built and containerised independently.
+[tool.uv.workspace]
+members = ["serve", "compile"]
 
-[project.optional-dependencies]
-dev = ["pytest>=8.3", "ruff>=0.8", "httpx2"]
+[tool.uv.sources]
+proviso = { workspace = true }
+proviso-compile = { workspace = true }
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+[dependency-groups]
+dev = [
+  "proviso",
+  "proviso-compile",
+  "pytest>=8.3",
+  "ruff>=0.8",
+  "httpx2",
+]
 
 [tool.ruff]
 line-length = 100

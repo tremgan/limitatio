@@ -13,19 +13,23 @@ Art. 71a-d KVV, whether they need to file one at all and what it has to contain.
 ## State
 
 The rule-based compiler and the whole evaluation path work on the live corpus.
-The LLM compiler is not written yet; it slots in behind `compile_block(block)
--> Limitatio`, the same signature `baseline.py` implements.
+The LLM compiler is not written; it slots in behind `compile_block(block) ->
+Limitatio`, the signature `baseline.py` implements.
 
 ```
-limitation blocks           4953
-span violations                0
-blocks with >=1 condition   2718 (55%)
-mean span coverage           7.8%
+limitation blocks as served              4953
+records (trademark, code, text)          2255
+distinct texts compiled                  1600
+rejected on an unverifiable span            0
+records with >=1 condition               1138 (50%)
+mean span coverage                        9.7%
 ```
 
-Span coverage is the honest headline: the rules claim under a tenth of the
-text, which is the gap a compiler has to close and the number it gets reported
-against.
+Span coverage is the honest headline: the rules claim about a tenth of the
+condition text, which is the gap a compiler has to close and the number it gets
+reported against. It is measured over condition-routed segments only, since
+counting the price-model and cross-reference prose that no condition should
+claim gives a misleadingly low 7.6%.
 
 ## Design
 
@@ -62,56 +66,235 @@ by rule before anything tries to read them as patient criteria.
 
 ## The parts
 
-Data flows in one direction, and every boundary exists because the two sides
-fail differently or run at different times.
+Two distributions in a uv workspace, two container images, and the seam between
+them is a file rather than an import.
+
+```
+compile/  proviso-compile   pulls the SL, compiles prose to predicates, writes the artifact
+serve/    proviso           reads the artifact, evaluates a case, serves the API
+```
 
 ```
 SL JSON API
-   │  pull.py          fetch, flatten to one record per limitation block
+   │  pull.py            fetch, flatten to one record per limitation block
    ▼
 data/sl-YYYY-MM.json.gz
-   │  segment.py       strip markup, split into segments, route by rule
+   │  segment.py         strip markup, split into segments, route by rule
    ▼
 segments tagged condition | obligation | payment | cost_approval | transmit | cross_ref
-   │  baseline.py      (or, later, the LLM compiler) conditions only
+   │  baseline.py        (later, the model compiler) conditions only
+   │  spans.py           verify every span, measure coverage
+   │  build.py           reject an unverifiable compile, write the artifact
    ▼
-Limitatio  ──► spans.py   verify every span, measure coverage
+   │  lake.py            MERGE into Delta, prune delistings, export
+   ▼
+Delta table (local, or ADLS Gen2 via PROVISO_LAKE)   ◄── system of record
+   │                     time travel answers what changed between publications
+   │                     and evaluates against the text in force on a date
+   ▼
+data/predicates-YYYY-MM.json.gz  ◄── the boundary. nothing crosses it but JSON.
+   │  store.py           load and index by trademark
    │
    │  + Case
    ▼
-evaluate.py            satisfied | violated | unknown, with the spans for each
+evaluate.py              satisfied | violated | unknown, with the spans for each
    │
    ▼
-api.py                 /check, /qualifying
+api.py                   /check, /qualifying, /healthz
 ```
+
+### `compile/src/proviso_compile`
 
 | module | what it does |
 |---|---|
-| `pull.py` | Pulls the Spezialitätenliste from the ePL API, writes a dated gzipped snapshot, and flattens the nested response to one record per limitation block with its product context. Also exposes `latest()` and `fetch_filters()`, the latter being the whole ATC tree in one call. |
+| `pull.py` | Pulls the Spezialitätenliste from the ePL API, writes a dated gzipped snapshot, and flattens the nested response to one record per limitation block with its product context. `proviso-pull`. |
 | `segment.py` | The deterministic half of parsing. Strips real HTML tags only, splits on the markup, and routes each segment to one of six buckets by regex. No model runs before this point, and it is why the model later sees sentences instead of documents. |
-| `schema.py` | The nine leaf condition types the live texts actually use, the boolean `all_of` and `any_of` nodes, the three non-predicate buckets, and the `Case`. This file is the contract between the compiler and the evaluator, so changing it is the only way to change what either can express. |
-| `baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without an API key and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`, which is the seam the LLM compiler drops into. |
-| `spans.py` | The two guards. `verify()` rejects any condition whose span is not a verbatim substring of the source, which catches invention. `coverage()` reports the share of source characters claimed by some span, which catches omission, and neither needs a label. |
-| `evaluate.py` | Kleene three-valued evaluation of a predicate against a case, plus `report()`, which returns the verdict together with the violated spans and the missing ones. Pure Python by design, so no model and no credentials are involved at request time. |
-| `synth.py` | Builds satisfying, ablated and contradicted cases from a predicate, for the property test. It can only exercise the evaluator, since cases derived from a predicate are consistent with a misparse. |
-| `api.py` | `POST /check` evaluates a case against one preparation's blocks and merges the general `.XX` block's duties into each answer. `POST /qualifying` inverts the question and scans every compiled predicate for the ones a case satisfies, which is the Art. 71a no-alternative test. `GET /healthz` reports corpus size. |
+| `baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without a model and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`. |
+| `spans.py` | The two guards. `verify()` finds any condition whose span is not a verbatim substring of the source, which catches invention. `coverage()` reports the share of condition text claimed by some span, which catches omission, and neither needs a label. |
+| `build.py` | Compiles every block, drops and counts any predicate with an unverifiable span rather than repairing it, writes the Delta table and the export. `proviso-build`. |
+| `lake.py` | Delta Lake through delta-rs, so no Spark and no JVM. `upsert()` MERGEs on `(trademark, indication_code, text_hash)` and prunes rules absent from the publication, which is how a delisting is detected, refusing to prune if the source has shrunk below 80 per cent in case a pull half failed. `changed_between()` answers what moved between two publications by time travel. `export()` writes the gzipped artifact the serving tier reads. |
 
-| elsewhere | what it does |
+### `serve/src/proviso`
+
+| module | what it does |
 |---|---|
-| `eval/run.py` | Prints the scoreboard and writes `EVAL.md`. Exits non-zero on any span violation or if the condition yield falls below 40 per cent, which is what makes it a usable CI gate. |
-| `eval/cases/` | Cases written by reading the prose. These are the only ones that test the compiler rather than the evaluator. |
-| `tests/` | Kleene truth tables, the span guards, the property test over every predicate the baseline compiles off the real snapshot, and the end to end walkthrough. |
-| `.github/workflows/ci.yml` | ruff, pytest, then the eval gate, with the scoreboard written into the run summary. |
-| `.github/workflows/refresh.yml` | Monthly cron. Pulls the current SL, recompiles, and opens a pull request if anything moved, so the diff is the list of Limitationes that changed. |
-| `Dockerfile` | One image, uvicorn, the snapshot baked in. Nothing in it needs a secret. |
+| `schema.py` | The nine leaf condition types the live texts use, the `all_of` and `any_of` nodes, the three non-predicate buckets, and the `Case`. The contract both distributions share, and the only thing they share. |
+| `store.py` | Loads the compiled artifact and indexes it by trademark. If the artifact is missing that is a deployment error, not something to fix by compiling at startup. |
+| `evaluate.py` | Kleene three-valued evaluation of a predicate against a case, plus `report()`, which returns the verdict together with the violated spans and the missing ones. |
+| `synth.py` | Builds satisfying, ablated and contradicted cases from a predicate, for the property test. It can only exercise the evaluator, since cases derived from a predicate are consistent with a misparse. |
+| `api.py` | `POST /check` evaluates a case against one preparation's blocks, merging the general `.XX` block's duties into each answer. `POST /qualifying` inverts the question and scans every predicate for the ones a case satisfies, which is the Art. 71a no-alternative test. `GET /healthz` names the loaded artifact. |
 
-Three boundaries are worth defending if anyone asks. Segmentation is separate
+### Elsewhere
+
+| path | what it does |
+|---|---|
+| `eval/run.py` | Prints the scoreboard and writes `EVAL.md`. Exits non-zero on a rejected compile or a condition yield below 40 per cent, which is what makes it a CI gate. |
+| `eval/cases/` | Cases written by reading the prose. The only ones that test the compiler rather than the evaluator. |
+| `tests/test_lake.py` | The two properties that justify a lakehouse table over a pair of JSON files: a changed rule becomes a new version with the superseded text still readable at its own version, and a delisting is detected. Plus the guard against a truncated pull emptying the table. |
+| `tests/test_boundary.py` | Asserts the serving package never names the compiler or a model library, that importing the API loads no compile module, and that the serving distribution declares no compile dependency. The boundary is enforced, not just intended. |
+| `docker/serve.Dockerfile` | The serving image. No model, no weights, no credentials, no GPU. 300 MB. |
+| `docker/compile.Dockerfile` | The compile image. Pulls, compiles, writes the artifact to a mounted volume. Carries the commented line where the model backend lands. |
+| `.github/workflows/` | `ci.yml` runs ruff, pytest and the eval gate. `refresh.yml` is a monthly cron that pulls, recompiles and opens a pull request if anything moved. |
+
+Four boundaries are worth defending if anyone asks. Segmentation is separate
 from extraction because markup is free and reliable while a model is neither.
 Compiling is separate from evaluating because one is an offline cost per
 changed text and the other is a per request guarantee that has to be
-reproducible. And the span is carried on every condition rather than discarded
+reproducible. The span rides on every condition rather than being discarded
 after parsing, because it is simultaneously the hallucination guard, the recall
-measure and the citation a physician needs in order to trust the answer.
+measure and the citation a physician needs. And the two halves are separate
+distributions because the compile image will carry vLLM and CUDA, which has no
+business on the machine that holds patient data.
+
+## One block, end to end
+
+`Cabometyx 20708.02`, the first-line combination indication, traced through
+`baseline.compile_block`. It exercises every route, so it is the example worth
+reading.
+
+**Stage 0.** One record out of `pull.blocks()`.
+
+```json
+{ "trademark": "Cabometyx", "mpid": "a5bc2cab-fd3e-4cc7-a50c-884afb2dd9ce",
+  "dosage": "Filmtabl 20 mg", "indication_code": "20708.02",
+  "valid_from": "2026-07-01", "valid_to": "2029-06-30",
+  "description": "<1496 chars of HTML>" }
+```
+
+```html
+<b>1L RCC in Kombination mit Nivolumab</b><br>
+(mit Preismodell)<br>
+In Kombination mit Nivolumab für die Erstlinienbehandlung des fortgeschrittenen (nicht
+resezierbaren oder metastasierenden) Nierenzellkarzinoms bei Erwachsenen mit
+intermediärem/ungünstigem Risikoprofil. Die maximale Dosierung von CABOMETYX beträgt
+40 mg täglich.<br>
+<br>
+Die Firma Ipsen Pharma Schweiz GmbH erstattet dem Krankenversicherer, ... [590 chars]<br>
+Eine Vergütung von CABOMETYX kann nur mit dem Kombinationspartner Nivolumab ... [470]<br>
+<br>
+Folgender Code ist an den Krankenversicherer zu übermitteln: 20708.02<br>
+```
+
+**Stage 1, `plain()`.** 1,496 chars of HTML to 1,449 chars of text. Tags
+dropped, entities unescaped, whitespace collapsed, and any raw `<` in a
+clinical threshold left alone.
+
+**Stage 2, `titles()`.** `["1L RCC in Kombination mit Nivolumab"]`
+
+**Stage 3, `segments()`.** Six strings, which is the step that means no model
+ever reads a document.
+
+```
+[0]  35  1L RCC in Kombination mit Nivolumab
+[1]  17  (mit Preismodell)
+[2] 263  In Kombination mit Nivolumab für die Erstlinienbehandlung ... 40 mg täglich.
+[3] 590  Die Firma Ipsen Pharma Schweiz GmbH erstattet dem Krankenversicherer, ...
+[4] 470  Eine Vergütung von CABOMETYX kann nur mit dem Kombinationspartner Nivolumab ...
+[5]  69  Folgender Code ist an den Krankenversicherer zu übermitteln: 20708.02
+```
+
+**Stage 4, `route()`.** Regex only, and the matched string is what decides.
+
+```
+[0] -> condition      fallthrough, no rule matched
+[1] -> condition      fallthrough, no rule matched
+[2] -> condition      fallthrough, no rule matched
+[3] -> payment        'erstattet dem Krankenversicherer'
+[4] -> cross_ref      'Kombinationspartner'
+[5] -> transmit       'Code ist an den Krankenversicherer zu übermitteln: 20708.02'
+```
+
+**Stage 6, `_conditions()`,** on the three condition segments only. Segment [1]
+yields nothing, segment [0] yields one leaf, and segment [2] yields five:
+
+```json
+{"span": "maximale Dosierung von CABOMETYX beträgt 40 mg täglich", "kind": "dose_ceiling", "mg": 40.0, "per": "day"}
+{"span": "Erwachsenen", "kind": "age", "min_years": 18.0, "max_years": null}
+{"span": "Erstlinienbehandlung", "kind": "line_of_therapy", "min_line": 1, "max_line": 1}
+{"span": "In Kombination mit Nivolumab", "kind": "combination_partner", "partner": "Nivolumab"}
+{"span": "intermediärem/ungünstigem Risikoprofil", "kind": "risk_profile", "any_of": ["intermediär", "ungünstig"]}
+```
+
+**Stage 7,** the assembled `Limitatio`. `entry` is `all_of` over six leaves,
+plus the non-predicate buckets:
+
+```json
+"obligations": [],
+"payment":    [{"span": "Die Firma Ipsen Pharma Schweiz GmbH erstattet ... [590 chars]"}],
+"cross_refs": [{"span": "Eine Vergütung von CABOMETYX kann nur ... [470 chars]", "partner": ""}],
+"requires_cost_approval": false,
+"transmit_code": "20708.02"
+```
+
+**Stage 8, the guards.**
+
+```
+spans.verify()                            -> []        no invented spans
+spans.coverage(entry, full text)          -> 14.29%
+spans.coverage(entry, condition segments) -> 56.47%    the honest denominator
+```
+
+**Stage 9, `report()`** with a 61 year old, second line, explicitly no partner,
+60 mg daily:
+
+```json
+{ "verdict": "violated",
+  "violated": ["in Kombination mit Nivolumab",
+               "maximale Dosierung von CABOMETYX beträgt 40 mg täglich",
+               "Erstlinienbehandlung",
+               "In Kombination mit Nivolumab"],
+  "missing":  ["intermediärem/ungünstigem Risikoprofil"] }
+```
+
+Four clauses contradicted, and the risk profile reported as missing rather than
+failed, because the case never stated one. That distinction is the point of the
+three-valued logic.
+
+### What this trace exposes
+
+Open defects, in the order they are worth fixing.
+
+1. ~~Coverage uses the wrong denominator.~~ **Fixed.** It measured against the
+   whole block, including the refund paragraph and the cross-reference, which no
+   condition should ever claim. On this block that reads 14.29% against 56.47%
+   over condition-routed text. Corpus-wide the correction is smaller than this
+   block suggests, 7.6% to 10.3%, because most blocks carry no price-model
+   prose. `build.condition_text()` now supplies the denominator.
+2. **The bolded title routes as a condition.** Segment [0] is a heading and it
+   produced a duplicate `combination_partner`. `titles()` already finds bold
+   runs, but `route()` sees plain text by then and cannot tell.
+3. **`(mit Preismodell)` routes as a condition and fires nothing.** It is a
+   marker that should set a `price_model` flag, and since the API's structured
+   `priceModel` field is null on every block, the prose is the only source and
+   that information is currently dropped.
+4. **`cross_refs[0].partner` is empty.** The partner regex expects "in
+   Kombination mit X" and this segment says "mit dem Kombinationspartner
+   Nivolumab", so the graph edge is recorded with no destination.
+5. **`1L` and `2L+` title abbreviations** are a separate vocabulary the
+   line-of-therapy rules only partly cover. It did not matter here because
+   segment [2] spells out `Erstlinienbehandlung`.
+
+## Storage
+
+Three forms, in one direction only.
+
+| | |
+|---|---|
+| `data/sl-YYYY-MM.json.gz` | The input. Committed, because a snapshot of the federal publication is a fact worth version controlling. |
+| Delta table | The system of record for compiled predicates. Local path by default, ADLS Gen2 via `PROVISO_LAKE`, read from Databricks. MERGE means an unchanged rule does not churn; time travel means a superseded text stays readable at the date it applied. |
+| `data/predicates-YYYY-MM.json.gz` | The serving export, 0.36 MB. Build output, so not committed. |
+
+Why a lakehouse for 2,255 rows, which is not scale: the useful questions are
+what changed between two publications, and which text was in force on a given
+treatment date. That is slowly-changing-dimension data, and MERGE plus time
+travel is what Delta is for. It is written through delta-rs, so there is no
+Spark, no JVM and no cluster, and the same code writes a local directory in
+development and ADLS in Azure.
+
+The serving tier never queries the table. It reads the export, because a
+request-time query against a lakehouse trades a guarantee for a network call,
+and because the machine holding patient data should not hold storage
+credentials.
 
 ## Data
 
@@ -136,11 +319,31 @@ forest.
 ## Usage
 
 ```bash
-uv venv && uv pip install -e ".[dev]"
-uv run python -m proviso.pull --out data      # refresh the snapshot
+uv sync                                  # installs both workspace members
+uv run proviso-pull                      # SL -> data/sl-YYYY-MM.json.gz
+uv run proviso-build                      # -> Delta table + data/predicates-YYYY-MM.json.gz
 uv run pytest -q
-uv run python eval/run.py                     # scoreboard, writes EVAL.md
+uv run python eval/run.py                 # scoreboard, writes EVAL.md
 uv run uvicorn proviso.api:app --reload
+```
+
+Snapshots and artifacts are found through `PROVISO_DATA`, defaulting to `data/`
+under the working directory, so an installed wheel behaves the same as a
+checkout.
+
+```bash
+docker build -f docker/serve.Dockerfile   -t proviso-serve   .
+docker build -f docker/compile.Dockerfile -t proviso-compile .
+
+docker run -p 8000:8000 proviso-serve
+docker run --rm -v "$PWD/data:/app/data" proviso-compile
+```
+
+On a cluster with no Docker daemon, pull the compile image with Apptainer:
+
+```bash
+apptainer pull proviso-compile.sif docker://ghcr.io/tremgan/proviso-compile:latest
+apptainer exec --nv proviso-compile.sif proviso-build
 ```
 
 ```bash
@@ -177,5 +380,5 @@ inside the exception; this says whether you are inside it.
   onto ATC codes from the `/filters` endpoint. This is the weakest part of the
   design: a wrong mapping yields a confidently wrong verdict with a perfectly
   valid span attached.
-- No database. 4,953 blocks fit in memory and the inverted query is a linear
-  scan. Revisit if the predicate table outgrows a process.
+- No database. 1,917 distinct blocks fit in memory and the inverted query is a
+  linear scan. Revisit if the predicate table outgrows a process.

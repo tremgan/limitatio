@@ -8,10 +8,9 @@ import json
 import pathlib
 
 import pytest
-
-from proviso import baseline, pull
 from proviso.evaluate import report
 from proviso.schema import Case
+from proviso_compile import baseline, pull
 
 ROOT = pathlib.Path(__file__).parent.parent
 SNAP = ROOT / "data" / "sl-2026-12.json.gz"

@@ -7,34 +7,34 @@ eval/gold.jsonl goes here too once that file exists.
 
 import argparse
 import pathlib
-import statistics
 from collections import Counter
 
-from proviso import baseline, pull, spans
+from proviso_compile import build, pull
 
 ROOT = pathlib.Path(__file__).parent.parent
 
 
 def main(snapshot: pathlib.Path) -> int:
-    lims = [baseline.compile_block(b) for b in pull.blocks(pull.load(snapshot))]
+    lims, stats = build.compile_all(pull.blocks(pull.load(snapshot)))
     withent = [x for x in lims if x.entry and x.entry.of]
-    violations = sum(len(spans.verify(x.entry, x.text)) for x in lims if x.entry)
-    cov = [spans.coverage(x.entry, x.text) for x in withent] or [0.0]
     kinds = Counter(c.kind for x in withent for c in x.entry.of)
 
     rows = [
         ("snapshot", snapshot.name),
-        ("limitation blocks", len(lims)),
-        ("span violations", violations),
-        ("blocks with >=1 condition", f"{len(withent)} ({len(withent) / len(lims):.0%})"),
-        ("mean span coverage", f"{statistics.mean(cov):.1%}"),
-        ("median span coverage", f"{statistics.median(cov):.1%}"),
+        ("blocks in", stats["blocks_in"]),
+        ("records (trademark, code, text)", stats["records"]),
+        ("distinct texts compiled", stats["distinct_texts"]),
+        ("rejected on an unverifiable span", stats["rejected"]),
+        ("blocks with >=1 condition", f"{len(withent)} ({len(withent) / stats['records']:.0%})"),
+        ("mean span coverage", f"{stats['coverage_mean']:.1%}"),
+        ("median span coverage", f"{stats['coverage_median']:.1%}"),
         ("requires cost approval", sum(x.requires_cost_approval for x in lims)),
         ("payment segments routed out", sum(len(x.payment) for x in lims)),
         ("cross-references captured", sum(len(x.cross_refs) for x in lims)),
         ("transmit codes found", sum(bool(x.transmit_code) for x in lims)),
     ]
-    md = ["# Eval\n", "Compiler: `baseline` (rules only).\n", "| metric | value |", "|---|---|"]
+    violations = stats["rejected"]
+    md = ["# Eval\n", "Compiler: `baseline` (rules only). Coverage is measured over condition-routed text.\n", "| metric | value |", "|---|---|"]
     md += [f"| {k} | {v} |" for k, v in rows]
     md += ["", "## Conditions extracted by kind", "", "| kind | n |", "|---|---|"]
     md += [f"| {k} | {v} |" for k, v in kinds.most_common()]
@@ -45,9 +45,9 @@ def main(snapshot: pathlib.Path) -> int:
     print("\nby kind:", dict(kinds.most_common()))
 
     if violations:
-        print(f"\nFAIL: {violations} span violations, the compiler invented conditions")
+        print(f"\nFAIL: {violations} blocks rejected on an unverifiable span")
         return 1
-    if len(withent) / len(lims) < 0.40:
+    if len(withent) / stats["records"] < 0.40:
         print("\nFAIL: condition yield regressed below 40%")
         return 1
     return 0

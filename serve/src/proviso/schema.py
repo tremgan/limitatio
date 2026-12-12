@@ -96,6 +96,13 @@ AnyOf.model_rebuild()
 # outcome="no_progression" (Calquence). Add one when a text needs it.
 
 
+def leaves(node) -> list:
+    """Every leaf condition under a node, left to right."""
+    if node.kind in ("all_of", "any_of"):
+        return [x for c in node.of for x in leaves(c)]
+    return [node]
+
+
 class Obligation(BaseModel):
     """Applies after approval, never an entry condition."""
 

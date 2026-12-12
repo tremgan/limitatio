@@ -14,6 +14,8 @@ import pathlib
 import time
 import urllib.request
 
+from proviso.store import data_dir
+
 API = "https://epl.bag.admin.ch/api/sl/public/medicinal-products"
 FILTERS = f"{API}/filters"
 # urllib's default User-Agent is refused by the gateway.
@@ -90,11 +92,14 @@ def blocks(items: list[dict]) -> list[dict]:
     return out
 
 
-if __name__ == "__main__":
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--out", default="data", type=pathlib.Path)
+    ap.add_argument("--out", default=data_dir(), type=pathlib.Path)
     ap.add_argument("--month", default=None, help="YYYY-MM, defaults to today")
     a = ap.parse_args()
-    p = snapshot(a.out, a.month)
-    b = blocks(load(p))
-    print(f"{p}  {p.stat().st_size / 1e6:.1f} MB  {len(b)} limitation blocks")
+    path = snapshot(a.out, a.month)
+    print(f"{path}  {path.stat().st_size / 1e6:.1f} MB  {len(blocks(load(path)))} limitation blocks")
+
+
+if __name__ == "__main__":
+    main()

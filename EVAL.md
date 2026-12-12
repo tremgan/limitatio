@@ -1,28 +1,30 @@
 # Eval
 
-Compiler: `baseline` (rules only).
+Compiler: `baseline` (rules only). Coverage is measured over condition-routed text.
 
 | metric | value |
 |---|---|
 | snapshot | sl-2026-12.json.gz |
-| limitation blocks | 4953 |
-| span violations | 0 |
-| blocks with >=1 condition | 2718 (55%) |
-| mean span coverage | 7.8% |
-| median span coverage | 7.3% |
-| requires cost approval | 1765 |
-| payment segments routed out | 724 |
-| cross-references captured | 54 |
-| transmit codes found | 757 |
+| blocks in | 4953 |
+| records (trademark, code, text) | 2255 |
+| distinct texts compiled | 1600 |
+| rejected on an unverifiable span | 0 |
+| blocks with >=1 condition | 1138 (50%) |
+| mean span coverage | 9.7% |
+| median span coverage | 7.1% |
+| requires cost approval | 618 |
+| payment segments routed out | 377 |
+| cross-references captured | 27 |
+| transmit codes found | 389 |
 
 ## Conditions extracted by kind
 
 | kind | n |
 |---|---|
-| combination_partner | 2285 |
-| age | 1942 |
-| prescriber_specialty | 670 |
-| line_of_therapy | 395 |
-| prior_therapy | 35 |
-| risk_profile | 14 |
-| dose_ceiling | 8 |
+| age | 740 |
+| combination_partner | 714 |
+| prescriber_specialty | 344 |
+| line_of_therapy | 184 |
+| prior_therapy | 18 |
+| risk_profile | 7 |
+| dose_ceiling | 3 |

@@ -1,9 +1,8 @@
 import pathlib
 
 import pytest
-
-from proviso import baseline, pull, segment, spans
 from proviso.schema import Age, AllOf
+from proviso_compile import baseline, pull, segment, spans
 
 SNAP = pathlib.Path(__file__).parent.parent / "data" / "sl-2026-12.json.gz"
 

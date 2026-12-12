@@ -2,8 +2,7 @@
 
 import re
 
-from .evaluate import leaves
-from .schema import Node
+from proviso.schema import Node, leaves
 
 
 def norm(s: str) -> str:

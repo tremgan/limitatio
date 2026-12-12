@@ -7,12 +7,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
-      - run: uv venv
-      - run: uv pip install -e ".[dev]"
+      - run: uv sync
       - run: uv run ruff check .
       - run: uv run pytest -q
-      # Quality gate: fails the build on an invented condition or a yield regression.
+      # Quality gate: fails on a rejected compile or a yield regression.
       - run: uv run python eval/run.py
       - name: Publish the scoreboard
         if: always()
         run: cat EVAL.md >> "$GITHUB_STEP_SUMMARY"
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Both images build, and the serving one must not contain the compiler.
+      - run: docker build -f docker/serve.Dockerfile -t proviso-serve .
+      - run: docker build -f docker/compile.Dockerfile -t proviso-compile .
+      - name: Serving image carries no compile package
+        run: |
+          docker run --rm proviso-serve python -c "
+          import importlib.util, sys
+          assert importlib.util.find_spec('proviso_compile') is None, 'compiler leaked into the serving image'
+          for m in ('torch', 'vllm'):
+              assert importlib.util.find_spec(m) is None, m + ' leaked into the serving image'
+          print('serving image is clean')"
