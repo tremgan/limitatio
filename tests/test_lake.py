@@ -1,21 +1,17 @@
-"""The Delta table is the system of record. These are the two properties that
+"""The Delta table is the system of record. These are the properties that
 justify it over a pair of JSON files: a changed rule lands as a new version
-with the old one still readable, and a delisting is detected.
+with the superseded text still readable, a delisting is detected, and a
+truncated pull cannot empty the table.
 """
 
 import pytest
-from proviso import store
-from proviso_compile import build, lake, pull
-
-pytestmark = pytest.mark.skipif(
-    not (store.data_dir() / "sl-2026-12.json.gz").exists(), reason="no snapshot"
-)
+from deltalake import DeltaTable
+from proviso_compile import build, lake
 
 
 @pytest.fixture
-def two_publications(tmp_path):
+def two_publications(blocks, tmp_path):
     """Month one, then month two with one rule retexted and one preparation gone."""
-    blocks = pull.blocks(pull.load(store.data_dir() / "sl-2026-12.json.gz"))
     first, _ = build.compile_all(blocks)
 
     nxt = []
@@ -40,28 +36,28 @@ def test_a_second_publication_is_a_new_version_not_a_rewrite(two_publications):
     assert [h["operation"] for h in lake.history(uri)] == ["MERGE", "WRITE"]
 
 
-def test_retext_delisting_and_addition_are_all_detected(two_publications):
+def test_retext_and_delisting_are_both_detected(two_publications):
     uri, v0, v1 = two_publications
-    changes = {(c["change"], c["trademark"], c["indication_code"]) for c in lake.changed_between(v0, v1, uri)}
+    changes = {
+        (c["change"], c["trademark"], c["indication_code"])
+        for c in lake.changed_between(v0, v1, uri)
+    }
     assert ("retext", "Cabometyx", "20708.01") in changes
     assert ("removed", "Melphalan Ideogen", "") in changes
 
 
 def test_the_superseded_text_is_still_readable_at_its_own_version(two_publications):
-    from deltalake import DeltaTable
-
     uri, v0, _ = two_publications
     rows = DeltaTable(uri, version=v0).to_pyarrow_table(engine="datafusion").to_pylist()
     old = next(r for r in rows if r["indication_code"] == "20708.01")
     assert "60 mg täglich" in old["text"]
 
 
-def test_a_truncated_pull_refuses_to_prune(two_publications):
-    """Pruning is what detects a delisting, and it is also what would empty the
-    table if a pull half failed. A short source refuses rather than deletes."""
+def test_a_truncated_pull_refuses_to_prune(two_publications, blocks):
+    """Pruning detects a delisting, and would also empty the table if a pull
+    half failed. A short source refuses rather than deletes."""
     uri, _, _ = two_publications
-    blocks = pull.blocks(pull.load(store.data_dir() / "sl-2026-12.json.gz"))[:50]
-    partial, _ = build.compile_all(blocks)
+    partial, _ = build.compile_all(blocks[: len(blocks) // 4])
     rows = lake.to_rows(partial, month="2027-02", compiler="baseline")
 
     with pytest.raises(ValueError, match="refusing to prune"):
@@ -70,9 +66,12 @@ def test_a_truncated_pull_refuses_to_prune(two_publications):
     assert lake.upsert(rows, uri=uri, prune=False) == 2  # explicit override still works
 
 
-def test_generics_sharing_a_rule_text_each_get_a_record():
-    """52 texts are shared verbatim between a brand and its generics with no
-    indication code. Deduplicating on the text alone lost the generic."""
-    s = store.by_trademark()
-    for trademark in ("Alkeran", "Melphalan Ideogen", "Actos", "Repaglinide Rivopharm"):
-        assert trademark in s, trademark
+def test_the_raw_block_is_kept_for_audit(blocks, tmp_path):
+    """Bronze: the exact HTML the authority served, so a compile from a year ago
+    can be reproduced and re-verified against its own input."""
+    uri = str(tmp_path / "sl_raw")
+    v = lake.upsert_raw(blocks, month="2026-12", uri=uri)
+    rows = DeltaTable(uri, version=v).to_pyarrow_table(engine="datafusion").to_pylist()
+    cabo = next(r for r in rows if r["indication_code"] == "20708.02")
+    assert cabo["description_html"].startswith("<b>")
+    assert "<br>" in cabo["description_html"]

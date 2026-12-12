@@ -102,12 +102,15 @@ def main() -> None:
 
     snap = a.snapshot or pull.latest(pull.data_dir())
     month = snap.name.removeprefix("sl-").removesuffix(".json.gz")
-    lims, stats = compile_all(pull.blocks(pull.load(snap)))
+    blocks = pull.blocks(pull.load(snap))
+    lims, stats = compile_all(blocks)
 
     if not a.no_lake:
-        rows = lake.to_rows(lims, month=month, compiler="baseline")
-        stats["lake_version"] = lake.upsert(rows)
-        stats["lake_uri"] = lake.table_uri()
+        stats["raw_version"] = lake.upsert_raw(blocks, month=month)
+        stats["lake_version"] = lake.upsert(
+            lake.to_rows(lims, month=month, compiler="baseline")
+        )
+        stats["lake_uri"] = lake.lake_uri()
 
     out = a.out or artifact_path(month)
     lake.export(lims, out)

@@ -5,5 +5,8 @@ __pycache__/
 .ruff_cache/
 mlruns/
 .DS_Store
-data/predicates-*
-data/lake/
+
+# No data in the repo. Snapshots and the Delta tables live in the lake; the
+# serving export is build output. tests/fixtures/ is a 34 KB curated sample and
+# is deliberately tracked, since CI must not call the federal API.
+data/

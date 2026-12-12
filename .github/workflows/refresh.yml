@@ -17,17 +17,16 @@ jobs:
       - run: uv sync
       - name: Pull the current Spezialitaetenliste
         run: uv run proviso-pull
-      - name: Recompile the predicates
+      - name: Land bronze and silver, then export
+        # PROVISO_LAKE points at ADLS in a configured environment; without it
+        # the tables are written locally and this run only reports.
+        env:
+          PROVISO_LAKE: ${{ vars.PROVISO_LAKE }}
+          AZURE_STORAGE_ACCOUNT_NAME: ${{ vars.AZURE_STORAGE_ACCOUNT_NAME }}
+          AZURE_STORAGE_ACCOUNT_KEY: ${{ secrets.AZURE_STORAGE_ACCOUNT_KEY }}
         run: uv run proviso-build
       - name: Score
         run: uv run python eval/run.py
-      - uses: peter-evans/create-pull-request@v7
-        with:
-          branch: refresh/sl-snapshot
-          title: "Refresh the SL snapshot"
-          commit-message: "Refresh the SL snapshot"
-          body-path: EVAL.md
-          add-paths: |
-            data/*.json.gz
-            data/predicates-*.json
-            EVAL.md
+      - name: Report what changed
+        if: always()
+        run: cat EVAL.md >> "$GITHUB_STEP_SUMMARY"

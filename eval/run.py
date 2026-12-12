@@ -53,8 +53,20 @@ def main(snapshot: pathlib.Path) -> int:
     return 0
 
 
+SAMPLE = ROOT / "tests" / "fixtures" / "sl-sample.json.gz"
+
+
+def _default_snapshot() -> pathlib.Path:
+    """A real pull if one is present, otherwise the curated sample, so the gate
+    runs in CI without calling the federal API."""
+    try:
+        return pull.latest(ROOT / "data")
+    except FileNotFoundError:
+        return SAMPLE
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--snapshot", type=pathlib.Path, default=None)
     a = ap.parse_args()
-    raise SystemExit(main(a.snapshot or pull.latest(ROOT / "data")))
+    raise SystemExit(main(a.snapshot or _default_snapshot()))

@@ -15,6 +15,7 @@ a request-time query against a lakehouse would trade a guarantee for a network
 call.
 """
 
+import datetime as dt
 import gzip
 import hashlib
 import json
@@ -28,6 +29,7 @@ from proviso.schema import Limitatio
 from proviso.store import data_dir
 
 TABLE = "predicates"
+RAW_TABLE = "sl_raw"
 
 
 def lake_uri() -> str:
@@ -38,6 +40,66 @@ def lake_uri() -> str:
 def table_uri(name: str = TABLE) -> str:
     base = lake_uri()
     return f"{base.rstrip('/')}/{name}"
+
+
+def to_raw_rows(blocks: list[dict], month: str) -> list[dict]:
+    """Bronze: the exact HTML the authority served, one row per block per
+    publication.
+
+    This is the audit anchor and the reason the snapshot does not need to sit in
+    the repository. Spans are verified against the plain text derived from this
+    HTML, so without it a compile from a year ago cannot be re-checked against
+    its own input. It is also what made the greedy tag-stripping bug visible:
+    the plain text alone does not show what was eaten.
+    """
+    now = dt.datetime.now(dt.UTC).isoformat()
+    return [
+        {
+            "publication_month": month,
+            "pulled_at": now,
+            "trademark": b.get("trademark") or "",
+            "mpid": b.get("mpid") or "",
+            "dosage": b.get("dosage"),
+            "indication_code": b.get("indication_code") or "",
+            "valid_from": b.get("valid_from"),
+            "valid_to": b.get("valid_to"),
+            "description_html": b.get("description") or "",
+            "html_hash": text_hash(b.get("description") or ""),
+        }
+        for b in blocks
+    ]
+
+
+def upsert_raw(blocks: list[dict], month: str, uri: str | None = None) -> int:
+    """Append this publication to the bronze table, idempotently.
+
+    Never prunes. Bronze is history: a block that left the Spezialitaetenliste
+    stays on the record under the month it was last published.
+    """
+    uri = uri or table_uri(RAW_TABLE)
+    source = pa.Table.from_pylist(to_raw_rows(blocks, month))
+    try:
+        dt_tbl = DeltaTable(uri)
+    except TableNotFoundError:
+        write_deltalake(uri, source, mode="error")
+        return DeltaTable(uri).version()
+
+    (
+        dt_tbl.merge(
+            source,
+            predicate=(
+                "t.publication_month = s.publication_month "
+                "AND t.mpid = s.mpid "
+                "AND t.indication_code = s.indication_code "
+                "AND t.html_hash = s.html_hash"
+            ),
+            source_alias="s",
+            target_alias="t",
+        )
+        .when_not_matched_insert_all()
+        .execute()
+    )
+    return DeltaTable(uri).version()
 
 
 def text_hash(text: str) -> str:

@@ -1,12 +1,9 @@
 """Kleene semantics, then the property test over the live corpus."""
 
-import pathlib
 
-import pytest
 from proviso import synth
 from proviso.evaluate import evaluate, report
 from proviso.schema import Age, AllOf, AnyOf, Case, CombinationPartner, DoseCeiling
-from proviso_compile import baseline, pull
 
 A = Age(span="Erwachsenen", min_years=18)
 C = CombinationPartner(span="in Kombination mit Nivolumab", partner="Nivolumab")
@@ -46,20 +43,16 @@ def test_report_lists_violated_and_missing():
     assert r["missing"] == ["in Kombination mit Nivolumab"]
 
 
-SNAP = pathlib.Path(__file__).parent.parent / "data" / "sl-2026-12.json.gz"
-
-
-@pytest.mark.skipif(not SNAP.exists(), reason="no snapshot; run python -m proviso.pull")
-def test_property_ablate_and_violate_every_leaf():
+def test_property_ablate_and_violate_every_leaf(compiled):
     """For every predicate the baseline compiles off the real corpus:
     satisfying -> True, drop one leaf's field -> None, contradict it -> False.
 
     This is what catches a dropped or mis-wired clause. It tests the evaluator,
     not the compiler: see the note in synth.py.
     """
-    lims = [baseline.compile_block(b) for b in pull.blocks(pull.load(SNAP))]
-    preds = [l.entry for l in lims if l.entry and l.entry.of and synth.satisfiable(l.entry)]
-    assert len(preds) > 1000, f"only {len(preds)} testable predicates"
+    lims, _ = compiled
+    preds = [x.entry for x in lims if x.entry and x.entry.of and synth.satisfiable(x.entry)]
+    assert len(preds) > 20, f"only {len(preds)} testable predicates"
 
     for node in preds:
         assert evaluate(node, synth.satisfying(node)) is True

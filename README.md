@@ -112,7 +112,7 @@ api.py                   /check, /qualifying, /healthz
 | `baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without a model and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`. |
 | `spans.py` | The two guards. `verify()` finds any condition whose span is not a verbatim substring of the source, which catches invention. `coverage()` reports the share of condition text claimed by some span, which catches omission, and neither needs a label. |
 | `build.py` | Compiles every block, drops and counts any predicate with an unverifiable span rather than repairing it, writes the Delta table and the export. `proviso-build`. |
-| `lake.py` | Delta Lake through delta-rs, so no Spark and no JVM. `upsert()` MERGEs on `(trademark, indication_code, text_hash)` and prunes rules absent from the publication, which is how a delisting is detected, refusing to prune if the source has shrunk below 80 per cent in case a pull half failed. `changed_between()` answers what moved between two publications by time travel. `export()` writes the gzipped artifact the serving tier reads. |
+| `lake.py` | Delta Lake through delta-rs. `upsert_raw()` appends the publication's raw HTML to bronze. , so no Spark and no JVM. `upsert()` MERGEs on `(trademark, indication_code, text_hash)` and prunes rules absent from the publication, which is how a delisting is detected, refusing to prune if the source has shrunk below 80 per cent in case a pull half failed. `changed_between()` answers what moved between two publications by time travel. `export()` writes the gzipped artifact the serving tier reads. |
 
 ### `serve/src/proviso`
 
@@ -276,25 +276,47 @@ Open defects, in the order they are worth fixing.
 
 ## Storage
 
-Three forms, in one direction only.
+**No data lives in this repository.** `data/` is ignored. The one tracked
+sample is `tests/fixtures/sl-sample.json.gz`, 34 KB, which exists so CI never
+calls the federal API.
 
-| | |
-|---|---|
-| `data/sl-YYYY-MM.json.gz` | The input. Committed, because a snapshot of the federal publication is a fact worth version controlling. |
-| Delta table | The system of record for compiled predicates. Local path by default, ADLS Gen2 via `PROVISO_LAKE`, read from Databricks. MERGE means an unchanged rule does not churn; time travel means a superseded text stays readable at the date it applied. |
-| `data/predicates-YYYY-MM.json.gz` | The serving export, 0.36 MB. Build output, so not committed. |
+| | where | why |
+|---|---|---|
+| `sl_raw` | Delta, bronze | The exact HTML the authority served, one row per block per publication, append only. A compile from a year ago can be reproduced and re-verified against its own input, and this is what made the greedy tag-stripping bug visible, since the plain text alone does not show what was eaten. |
+| `predicates` | Delta, silver | Compiled predicates, the system of record. MERGE on the rule identity so an unchanged Limitatio does not churn, pruned so a delisting surfaces, time travel so a superseded text stays readable at the date it applied. |
+| `predicates-YYYY-MM.json.gz` | build output | The serving export, 0.36 MB. Not committed, not in the lake, derived from silver. |
 
-Why a lakehouse for 2,255 rows, which is not scale: the useful questions are
-what changed between two publications, and which text was in force on a given
-treatment date. That is slowly-changing-dimension data, and MERGE plus time
-travel is what Delta is for. It is written through delta-rs, so there is no
-Spark, no JVM and no cluster, and the same code writes a local directory in
-development and ADLS in Azure.
+Local path by default, ADLS Gen2 via `PROVISO_LAKE`, read from Databricks.
+
+Why a lakehouse for 2,255 rows, which is not scale: the questions that matter
+are what changed between two publications and which text was in force on a
+given treatment date. That is slowly-changing-dimension data with an audit
+requirement, and MERGE plus time travel is what Delta is for. It is written
+through delta-rs, so there is no Spark, no JVM and no cluster, and the same
+code writes a local directory in development and ADLS in Azure.
 
 The serving tier never queries the table. It reads the export, because a
 request-time query against a lakehouse trades a guarantee for a network call,
 and because the machine holding patient data should not hold storage
 credentials.
+
+### Viewing it
+
+```python
+from deltalake import DeltaTable
+
+dt = DeltaTable("data/lake/predicates")          # or the abfss:// URI
+dt.to_pyarrow_table(engine="datafusion")         # current version
+DeltaTable("data/lake/predicates", version=0)    # as it was
+dt.history()                                     # every publication
+```
+
+Do not read the parquet files directly. After one MERGE the directory holds
+4,510 rows for a 2,255 row table, because the superseded files are still on
+disk until a VACUUM. Go through the Delta log.
+
+The API also serves its own OpenAPI UI at `/docs`, and `GET /healthz` names the
+artifact it loaded.
 
 ## Data
 

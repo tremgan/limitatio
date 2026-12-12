@@ -1,10 +1,5 @@
-import pathlib
-
-import pytest
 from proviso.schema import Age, AllOf
-from proviso_compile import baseline, pull, segment, spans
-
-SNAP = pathlib.Path(__file__).parent.parent / "data" / "sl-2026-12.json.gz"
+from proviso_compile import baseline, segment, spans
 
 
 def test_raw_less_than_is_not_stripped_as_a_tag():
@@ -27,9 +22,8 @@ def test_verify_tolerates_wrapped_whitespace():
     assert spans.verify(node, "Behandlung bei\nErwachsenen.") == []
 
 
-@pytest.mark.skipif(not SNAP.exists(), reason="no snapshot")
-def test_no_span_violations_across_the_corpus():
-    for b in pull.blocks(pull.load(SNAP)):
+def test_no_span_violations_across_the_sample(blocks):
+    for b in blocks:
         lim = baseline.compile_block(b)
         if lim.entry:
             assert spans.verify(lim.entry, lim.text) == []
