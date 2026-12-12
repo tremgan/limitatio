@@ -20,6 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync
+      # No dataset in the repo, so the serving export is built from the sample
+      # before the image that carries it.
+      - run: uv run proviso-build --snapshot tests/fixtures/sl-sample.json.gz --no-lake
       # Both images build, and the serving one must not contain the compiler.
       - run: docker build -f docker/serve.Dockerfile -t proviso-serve .
       - run: docker build -f docker/compile.Dockerfile -t proviso-compile .
