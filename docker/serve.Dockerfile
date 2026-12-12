@@ -8,7 +8,7 @@ COPY serve/pyproject.toml serve/README.md ./
 COPY serve/src/ ./src/
 RUN uv pip install --system --no-cache .
 
-COPY data/predicates-*.json ./data/
+COPY data/predicates-*.json.gz ./data/
 ENV PROVISO_DATA=/app/data
 
 EXPOSE 8000
