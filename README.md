@@ -283,6 +283,13 @@ planned, at 60 mg daily.
 partner, which is a violation. A field left out would read as unknown instead,
 and the risk profile below is exactly that case.
 
+Judged against segment [2], the one clause carrying every span in the answer:
+
+> In Kombination mit Nivolumab für die Erstlinienbehandlung des fortgeschrittenen
+> (nicht resezierbaren oder metastasierenden) Nierenzellkarzinoms bei Erwachsenen
+> mit intermediärem/ungünstigem Risikoprofil. Die maximale Dosierung von CABOMETYX
+> beträgt 40 mg täglich.
+
 ```json
 { "verdict": "violated",
   "violated": ["in Kombination mit Nivolumab",
