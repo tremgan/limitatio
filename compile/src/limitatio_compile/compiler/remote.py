@@ -19,13 +19,23 @@ import urllib.error
 import urllib.request
 
 KEY = "LIMITATIO_API_KEY"
+# urllib introduces itself as "Python-urllib/3.12", and the endpoint sits
+# behind Cloudflare, which answers that with 403 and error code 1010 -- a
+# refusal based on the client signature, not on the token. Naming the client
+# honestly is what it wants.
+AGENT = "limitatio/0.1 (+https://github.com/tremgan/limitatio)"
 
 
 def _post(url: str, body: dict, key: str, timeout: int = 180) -> dict:
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": AGENT,
+        },
     )
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
