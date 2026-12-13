@@ -27,6 +27,17 @@ jobs:
         run: uv run limitatio-build
       - name: Score
         run: uv run limitatio-eval
+      # The artifact the serving image ships. Published here because this is
+      # where it changes; the deploy job only consumes it.
+      - name: Publish the artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete artifact --yes --cleanup-tag 2>/dev/null || true
+          gh release create artifact data/predicates-*.json.gz \
+            --title "current predicates" \
+            --notes "Compiled from $(ls data/sl-*.json.gz | tail -1 | xargs basename). Replaced each refresh."
+
       - name: Report what changed
         if: always()
         run: cat EVAL.md >> "$GITHUB_STEP_SUMMARY"

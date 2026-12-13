@@ -22,20 +22,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
-      - run: uv sync
-
-      # data/ is gitignored, so the image would otherwise carry the 52-record
-      # CI sample. Pull the live Spezialitaetenliste and compile it: 7 MB, no
-      # auth, about a minute.
-      - name: Build the artifact from the live SL
+      # The artifact is not rebuilt here. It changes monthly with the
+      # Spezialitaetenliste, not with serving code, so this takes whatever the
+      # refresh job last published and ships that unchanged.
+      - name: Fetch the published artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          uv run limitatio-pull
-          uv run limitatio-build --no-lake
-
-      # Do not ship a compile that invented a span or lost half its yield.
-      - name: Quality gate
-        run: uv run limitatio-eval
+          mkdir -p data
+          gh release download artifact --pattern 'predicates-*.json.gz' -D data/ --clobber
+          ls -la data/
 
       - uses: azure/login@v2
         with:
