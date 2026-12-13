@@ -10,6 +10,8 @@ extracted, and the compiler extracts about a quarter of them, so the page has
 to say that where it cannot be missed.
 """
 
+import html
+
 _OUTCOMES = "failed, intolerant, either, no_progression"
 
 PROMPT = """Read the patient summary below and return JSON for a Swiss
@@ -134,7 +136,7 @@ advice.</p>
 <summary>Build the case from a patient summary</summary>
 <p class="hint">Paste this into any assistant, then your patient summary after
 it. It returns JSON you can paste below.</p>
-<pre id="prompt">" + PROMPT + "</pre>
+<pre id="prompt">__PROMPT__</pre>
 <button type="button" id="copy">Copy prompt</button>
 </details>
 <hr class="hair">
@@ -232,3 +234,7 @@ async function send(tm,c){
 </script>
 </div></body></html>
 """
+
+# The prompt holds <...> placeholders; unescaped they would open HTML tags.
+# The copy button reads textContent, which hands back the original.
+PAGE = PAGE.replace("__PROMPT__", html.escape(PROMPT))
