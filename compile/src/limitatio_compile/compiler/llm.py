@@ -24,7 +24,7 @@ from limitatio_core.schema import AllOf, AnyCondition, AnyOf, Limitatio
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_model
 from pydantic_core import PydanticUndefined
 
-from .. import segment
+from .. import segment, structure
 from . import baseline, dedupe
 
 MODEL = os.environ.get("LIMITATIO_MODEL", "swiss-ai/Apertus-8B-Instruct-2509")
@@ -245,17 +245,45 @@ def _conditions(raw: str, words: list[str] | None = None) -> list:
         return []
 
 
-def _entry(segs: list[str]):
-    if not segs:
-        return None
-    shown = [number(s) if POINT else s for s in segs]
+def _ask(units: list[str]) -> list[list]:
+    """One constrained call per unit, conditions back in the same order."""
+    if not units:
+        return []
+    shown = [number(u) if POINT else u for u in units]
     convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
     outs = _engine().chat(convs, _params())
-    items = dedupe(
-        [c for o, s in zip(outs, segs, strict=True)
-         for c in _conditions(o.outputs[0].text, s.split())]
-    )
-    out = [AnyOf(of=x.of) if isinstance(x, Group) else x for x in items]
+    return [_conditions(o.outputs[0].text, u.split()) for o, u in zip(outs, units, strict=True)]
+
+
+def _entry(segs: list[str]):
+    """Extract per clause, and take the tree from the text rather than the model.
+
+    The structure parser has already read the layout: a heading introducing a
+    list, its items, and whether the introduction says they are cumulative or
+    alternatives. So a disjunction becomes an AnyOf because the German says
+    "einer oder mehrere", not because a model inferred it from a fragment that
+    never contained the heading.
+    """
+    tree = structure.parse(segs)
+    units = structure.clauses(tree)
+    answers = dict(zip(units, _ask(units), strict=True))
+
+    out: list = []
+    for node in tree:
+        if isinstance(node, structure.Clause):
+            out += answers.get(node.text, [])
+            continue
+        found = [c for child in node.children for c in answers.get(child.text, [])]
+        if not found:
+            continue
+        # a group of one is AllOf with extra steps, and a cumulative group is
+        # already what the surrounding AllOf means
+        if node.connective == "any" and len(found) > 1:
+            out.append(AnyOf(of=found))
+        else:
+            out += found
+
+    out = dedupe(out)
     return AllOf(of=out) if out else None
 
 
