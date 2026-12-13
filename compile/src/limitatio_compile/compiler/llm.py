@@ -47,6 +47,11 @@ POINT = os.environ.get("LIMITATIO_POINT") == "1"
 # began misspelling spans it had copied verbatim for three runs. Kept so the
 # experiment can be repeated once the extraction is steadier.
 GROUP = os.environ.get("LIMITATIO_GROUP") == "1"
+# What one call is shown. "clause" is the structure parser's leaves and
+# introductions; "segment" is the flat split on markup, which is what ran
+# before the parser; "block" is the whole plain text in one call, which is the
+# control for whether any of the upstream work earns its place.
+UNIT = os.environ.get("LIMITATIO_UNIT", "clause")
 # Apertus-8B in bf16 is ~16.1 GB and the student cluster caps a job at one
 # 15.9 GB card, so the weights have to be quantized to run there at all. fp8 is
 # native on Blackwell and halves them. It changes the numerics, so it is part of
@@ -255,6 +260,11 @@ def _ask(units: list[str]) -> list[list]:
     return [_conditions(o.outputs[0].text, u.split()) for o, u in zip(outs, units, strict=True)]
 
 
+def _flat(answers: list[list]):
+    out = dedupe([c for a in answers for c in a])
+    return AllOf(of=out) if out else None
+
+
 def _entry(segs: list[str]):
     """Extract per clause, and take the tree from the text rather than the model.
 
@@ -264,6 +274,12 @@ def _entry(segs: list[str]):
     "einer oder mehrere", not because a model inferred it from a fragment that
     never contained the heading.
     """
+    if UNIT == "block":
+        # one call, the whole text, no tree to hang the answers on
+        return _flat(_ask(segs))
+    if UNIT == "segment":
+        return _flat(_ask(segs))
+
     tree = structure.parse(segs)
     units = structure.clauses(tree)
     answers = dict(zip(units, _ask(units), strict=True))

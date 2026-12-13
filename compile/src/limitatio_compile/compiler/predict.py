@@ -18,6 +18,10 @@ GOLD = pathlib.Path("eval/gold.json")
 
 
 def _segments(row: dict) -> list[str]:
+    """What the compiler is handed. In block mode that is the whole plain text:
+    no segmentation, no routing, no structure -- the control."""
+    if llm.UNIT == "block":
+        return [row["text"]]
     return [s["text"] for s in row["segments"] if s["route"] == "condition"]
 
 
@@ -50,7 +54,7 @@ def meta(compiler: str, gold: pathlib.Path) -> dict:
     }
     if compiler == "llm":
         m |= {"model": llm.MODEL, "tensor_parallel": llm.TP, "quantization": llm.QUANT or "none", "temperature": 0, "seed": 0, "max_tokens": 512,
-              "prompt": llm.PROMPT or "built-in",
+              "unit": llm.UNIT, "prompt": llm.PROMPT or "built-in",
               "prompt_sha256": hashlib.sha256(llm.SYSTEM.encode()).hexdigest()[:16]}
     return m
 
