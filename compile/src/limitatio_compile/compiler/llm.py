@@ -28,6 +28,9 @@ MODEL = os.environ.get("LIMITATIO_MODEL", "swiss-ai/Apertus-8B-Instruct-2509")
 # Point LIMITATIO_PROMPT at a file to try a variant without rebuilding; the
 # prompt's hash lands in the predictions file and in the MLflow run either way.
 PROMPT = os.environ.get("LIMITATIO_PROMPT")
+# A 70B in bf16 does not fit one GPU, so switching to one means splitting it
+# across however many the job was allocated. 1 is correct for the 8B.
+TP = int(os.environ.get("LIMITATIO_TP", "1"))
 NAME = f"llm:{MODEL}"
 
 
@@ -97,7 +100,7 @@ SYSTEM = pathlib.Path(PROMPT).read_text() if PROMPT else _DEFAULT_SYSTEM
 def _engine():
     from vllm import LLM
 
-    return LLM(model=MODEL, seed=0, max_model_len=4096)
+    return LLM(model=MODEL, seed=0, max_model_len=4096, tensor_parallel_size=TP)
 
 
 @functools.cache
