@@ -28,6 +28,16 @@ The Apertus compiler is written and unmeasured: it sits behind the same
 `compile_block(block) -> Limitatio` seam, selected with `limitatio-build
 --compiler llm`, and the numbers below are still the baseline's.
 
+Apertus is the model because of what these texts are. They are Swiss
+administrative German and French, written in the register of federal ordinance
+prose, and a model that treats German as a translation target reads them worse
+than one trained on them as a first language. Apertus is multilingual by
+construction rather than by fine-tune, its 15T-token corpus is openly
+documented and includes the Swiss legal and administrative web these documents
+come from, and the weights, the data and the licence are all nameable -- which
+is the difference between a compiled predicate you can defend to a regulator
+and one you cannot.
+
 ```
 limitation blocks as served              4953
 records (trademark, code, text)          2255
