@@ -1,0 +1,65 @@
+name: deploy
+
+# Serving code or the contract it reads. A compile change does not belong here:
+# it alters the artifact, not the service, and the monthly refresh owns that.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "serve/**"
+      - "core/**"
+      - "Dockerfile"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+env:
+  RG: limitatio-fr
+  APP: limitatio
+  ACR: ca999e20d885acr
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync
+
+      # data/ is gitignored, so the image would otherwise carry the 52-record
+      # CI sample. Pull the live Spezialitaetenliste and compile it: 7 MB, no
+      # auth, about a minute.
+      - name: Build the artifact from the live SL
+        run: |
+          uv run limitatio-pull
+          uv run limitatio-build --no-lake
+
+      # Do not ship a compile that invented a span or lost half its yield.
+      - name: Quality gate
+        run: uv run limitatio-eval
+
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      # Tagged by commit, so a revision is traceable to a diff and a rollback
+      # is `containerapp update` back to the previous tag.
+      - name: Build and push
+        run: |
+          az acr login -n "$ACR"
+          docker build -t "$ACR.azurecr.io/limitatio:${GITHUB_SHA::7}" .
+          docker push "$ACR.azurecr.io/limitatio:${GITHUB_SHA::7}"
+
+      - name: Roll the container app
+        run: |
+          az containerapp update -n "$APP" -g "$RG" \
+            --image "$ACR.azurecr.io/limitatio:${GITHUB_SHA::7}" \
+            --query "properties.latestRevisionName" -o tsv
+
+      - name: Verify what is actually live
+        run: |
+          URL="https://$(az containerapp show -n "$APP" -g "$RG" \
+            --query properties.configuration.ingress.fqdn -o tsv)"
+          for i in $(seq 1 30); do curl -sf --max-time 10 "$URL/healthz" && break; sleep 5; done
+          curl -sf --max-time 20 "$URL/healthz" | tee /dev/stderr | grep -q '"blocks":[0-9]\{3,\}' \
+            || { echo "::error::healthz reports too few blocks - the sample artifact shipped"; exit 1; }
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
