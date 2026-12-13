@@ -51,7 +51,12 @@ def test_the_core_depends_on_neither_half():
         if FORBIDDEN.search(line) or SERVING.search(line)
     ]
     assert not bad, "the shared core reaches into a half:\n" + "\n".join(bad)
-    assert _deps("core") == ["pydantic>=2.9"], "the core must stay pydantic and nothing else"
+    # The core is what the serving image is built from, so its dependency list
+    # is a decision each time, not a default. pydantic is the schema;
+    # python-dotenv reads `.env` and is pure Python with nothing behind it.
+    # Anything else wants an argument in the commit that adds it.
+    assert _deps("core") == ["pydantic>=2.9", "python-dotenv>=1.0"], \
+        "the core gained a dependency; the serving image is built from it"
 
 
 def test_importing_the_api_does_not_load_the_compiler():
