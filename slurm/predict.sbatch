@@ -42,11 +42,16 @@ echo "model      ${LIMITATIO_MODEL:-swiss-ai/Apertus-8B-Instruct-2509}"
 echo "prompt     ${LIMITATIO_PROMPT:-built-in}"
 echo "tp         $LIMITATIO_TP"
 echo "quant      ${LIMITATIO_QUANT:-none}"
+echo "only       ${LIMITATIO_ONLY:-all 50 blocks}"
 nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader
 echo
 
 # --no-sync: the environment is built on the login node, not on a GPU.
-uv run --no-sync --extra model limitatio-predict --compiler llm
+# LIMITATIO_ONLY=Soliris narrows the run to one drug, for iterating on a block
+# without paying for the other 49.
+uv run --no-sync --extra model limitatio-predict --compiler llm \
+    ${LIMITATIO_ONLY:+--only "$LIMITATIO_ONLY"} \
+    ${LIMITATIO_ONLY:+--out "eval/preds-only-$LIMITATIO_ONLY.json"}
 
 echo
 echo "done. copy the predictions back and score them where mlflow lives:"
