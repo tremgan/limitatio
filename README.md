@@ -163,7 +163,7 @@ api.py                   /check, /qualifying, /healthz
 | `eval/cases/` | Cases written by reading the prose. The only ones that test the compiler rather than the evaluator. |
 | `tests/test_lake.py` | The two properties that justify a lakehouse table over a pair of JSON files: a changed rule becomes a new version with the superseded text still readable at its own version, and a delisting is detected. Plus the guard against a truncated pull emptying the table. |
 | `tests/test_boundary.py` | Asserts the dependency graph stays a line: serving never names the compiler or a model library, the compiler never names the serving package, the core reaches into neither, and neither distribution declares the other. The boundary is enforced, not just intended. |
-| `docker/serve.Dockerfile` | The serving image. No model, no weights, no credentials, no GPU. 300 MB. The only image: the compile half ships as a wheel. |
+| `Dockerfile` | The serving image. No model, no weights, no credentials, no GPU. 300 MB. The only image: the compile half ships as a wheel. |
 | `slurm/predict.sbatch` | Runs a compiler over the annotated set on the D-INFK student cluster, with the three site quirks that cost a job each to find. |
 | `.github/workflows/` | `ci.yml` runs ruff, pytest and the eval gate. `refresh.yml` is a monthly cron that pulls, recompiles and opens a pull request if anything moved. |
 
@@ -408,7 +408,7 @@ under the working directory, so an installed wheel behaves the same as a
 checkout.
 
 ```bash
-docker build -f docker/serve.Dockerfile -t limitatio-serve .
+docker build -t limitatio-serve .
 docker run -p 8000:8000 limitatio-serve
 ```
 

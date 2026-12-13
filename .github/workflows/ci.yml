@@ -28,7 +28,7 @@ jobs:
       # The serving image builds and carries no compile-side code. The compile
       # half ships as a wheel, not an image, so the dependency graph is what
       # proves its boundary: see tests/test_boundary.py.
-      - run: docker build -f docker/serve.Dockerfile -t limitatio-serve .
+      - run: docker build -t limitatio-serve .
       - name: Serving image carries no compile package
         run: |
           docker run --rm limitatio-serve python -c "
