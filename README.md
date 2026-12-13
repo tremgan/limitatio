@@ -371,10 +371,11 @@ https://epl.bag.admin.ch/api/sl/public/medicinal-products?page=1&size=100
 ```
 
 Pages are 1-indexed, `size` silently caps at 100, so the full list is 34 pages
-and about 7 MB. The gzipped snapshot is committed on purpose: a new month is a
-new dated file, so `git diff` shows exactly which Limitationes moved, and
-`validFrom`/`validTo` let a case be evaluated against the text that applied on
-the treatment date.
+and about 7 MB. Each pull writes a dated snapshot under `data/`, which is
+ignored, and lands the same publication in the `sl_raw` bronze table, which is
+where a superseded text stays readable. `changed_between()` answers what moved
+between two publications, and `validFrom`/`validTo` let a case be evaluated
+against the text that applied on the treatment date.
 
 Conditions compose. A preparation carries a general block, coded `.XX`, whose
 duties apply on top of whichever indication block matches, plus one block per
@@ -448,5 +449,6 @@ inside the exception; this says whether you are inside it.
   onto ATC codes from the `/filters` endpoint. This is the weakest part of the
   design: a wrong mapping yields a confidently wrong verdict with a perfectly
   valid span attached.
-- No database. 1,917 distinct blocks fit in memory and the inverted query is a
-  linear scan. Revisit if the predicate table outgrows a process.
+- No database. 2,255 records over 1,600 distinct texts fit in memory and the
+  inverted query is a linear scan. Revisit if the predicate table outgrows a
+  process.
