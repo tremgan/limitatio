@@ -3,13 +3,21 @@ so request time is pure predicate evaluation.
 """
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from limitatio_core.evaluate import report
 from limitatio_core.schema import Case
 from pydantic import BaseModel
 
 from . import store
+from .page import PAGE
 
 app = FastAPI(title="limitatio", description=__doc__)
+# The artifact is derived from an open federal source and the deployment serves
+# synthetic cases only, so there is nothing here to protect with an origin.
+app.add_middleware(
+    CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
+)
 
 
 class CheckRequest(BaseModel):
@@ -20,7 +28,7 @@ class CheckRequest(BaseModel):
 
 @app.post("/check")
 def check(req: CheckRequest) -> dict:
-    blocks = store.by_trademark().get(req.trademark)
+    blocks = store.find(req.trademark)
     if not blocks:
         raise HTTPException(404, f"no limitation on the SL for {req.trademark!r}")
 
@@ -49,7 +57,11 @@ def check(req: CheckRequest) -> dict:
         )
     return {
         "trademark": req.trademark,
+        # "no violation found among the conditions that were compiled", which is
+        # weaker than "coverage holds". The artifact says which publication and
+        # which compiler produced that claim.
         "entitled": any(r["verdict"] == "satisfied" for r in results),
+        "artifact": store.latest_artifact().name,
         "blocks": results,
     }
 
@@ -83,6 +95,21 @@ def qualifying(req: QualifyRequest) -> dict:
                     }
                 )
     return {"count": len(hits), "hits": sorted(hits, key=lambda h: h["trademark"])}
+
+
+@app.get("/preparations")
+def preparations(q: str = "", limit: int = 50) -> dict:
+    """Which trademarks the artifact knows, so a caller can find one to ask about."""
+    names = sorted(store.by_trademark())
+    if q:
+        needle = q.strip().lower()
+        names = [n for n in names if needle in n.lower()]
+    return {"count": len(names), "trademarks": names[:limit]}
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def index() -> str:
+    return PAGE
 
 
 @app.get("/healthz")
