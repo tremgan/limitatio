@@ -1,0 +1,54 @@
+# Named compiler runs.
+#
+# A run's settings belong in the repository, not in whoever's shell submitted
+# the job: the predictions file records the run name and every resolved value,
+# so a number in EVAL.md can be traced to a table here. Pick one with
+# LIMITATIO_RUN=<name>; any single field can still be overridden by its
+# LIMITATIO_<FIELD> environment variable, so a one-off experiment needs neither
+# a commit nor a rebuilt image.
+
+default = "clause"
+
+[run.clause]
+# The current pipeline. One call per clause from the structure parser, which is
+# a heading, a list item, or a sentence -- the units are small, so the 2048
+# output tokens are never approached.
+model = "swiss-ai/Apertus-8B-Instruct-2509"
+quant = "fp8_per_tensor"   # 8B in bf16 is 16.1 GB against a 15.9 GB card
+tp = 1                     # the scheduler caps a student job at one GPU
+unit = "clause"
+out = 2048
+ctx = 8192
+
+[run.segment]
+# The flat split on markup, which is what ran before the structure parser.
+# Kept so the parser's contribution stays measurable.
+model = "swiss-ai/Apertus-8B-Instruct-2509"
+quant = "fp8_per_tensor"
+tp = 1
+unit = "segment"
+out = 2048
+ctx = 8192
+
+[run.block]
+# The control: the whole plain text in one call, no segmentation, no routing,
+# no structure. It has to emit every condition in the block at once, which is
+# why its output budget is the largest and why it is the run that exposed the
+# truncation.
+model = "swiss-ai/Apertus-8B-Instruct-2509"
+quant = "fp8_per_tensor"
+tp = 1
+unit = "block"
+out = 4096
+ctx = 8192
+
+[run.pointed]
+# Spans by word index instead of transcription. 13 per cent of copied spans
+# came back altered; a sliced span cannot be.
+model = "swiss-ai/Apertus-8B-Instruct-2509"
+quant = "fp8_per_tensor"
+tp = 1
+unit = "clause"
+point = true
+out = 2048
+ctx = 8192

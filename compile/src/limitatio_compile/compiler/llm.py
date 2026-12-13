@@ -13,9 +13,11 @@ quality signal the rejection count reports. Repairing it here would hide that.
 """
 
 import functools
+import json
 import os
 import pathlib
 import re
+import tomllib
 from functools import reduce
 from operator import or_
 from typing import Annotated, Literal, get_args
@@ -24,34 +26,79 @@ from limitatio_core.schema import AllOf, AnyCondition, AnyOf, Limitatio
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_model
 from pydantic_core import PydanticUndefined
 
-from .. import segment
+from .. import segment, structure
 from . import baseline, dedupe
 
-MODEL = os.environ.get("LIMITATIO_MODEL", "swiss-ai/Apertus-8B-Instruct-2509")
+RUNS = pathlib.Path(os.environ.get("LIMITATIO_EXPERIMENTS", "experiments.toml"))
+
+
+def _settings() -> dict:
+    """The named run's settings. A run belongs in the repository rather than in
+    the shell that submitted the job, so that a number in EVAL.md can be traced
+    back to a table in experiments.toml."""
+    doc = tomllib.loads(RUNS.read_text()) if RUNS.exists() else {}
+    name = os.environ.get("LIMITATIO_RUN") or doc.get("default", "clause")
+    runs = doc.get("run", {})
+    if name not in runs and runs:
+        raise SystemExit(f"no [run.{name}] in {RUNS}; have {sorted(runs)}")
+    return runs.get(name, {}) | {"run": name}
+
+
+CFG = _settings()
+RUN = CFG["run"]
+
+
+def _opt(key: str, default=None):
+    """One setting: the environment wins, then the run's table, then the
+    default. The environment override is what lets a one-off experiment skip
+    both a commit and a rebuilt image."""
+    v = os.environ.get("LIMITATIO_" + key.upper())
+    return CFG.get(key, default) if v is None else v
+
+
+def _flag(key: str) -> bool:
+    return str(_opt(key, False)).strip().lower() in ("1", "true", "yes")
+
+
+MODEL = str(_opt("model", "swiss-ai/Apertus-8B-Instruct-2509"))
 # The one per-experiment thing that would otherwise be baked into the image.
-# Point LIMITATIO_PROMPT at a file to try a variant without rebuilding; the
-# prompt's hash lands in the predictions file and in the MLflow run either way.
-PROMPT = os.environ.get("LIMITATIO_PROMPT")
+# Point `prompt` at a file to try a variant without rebuilding; the prompt's
+# hash lands in the predictions file and in the MLflow run either way.
+PROMPT = _opt("prompt") or None
 # A 70B in bf16 does not fit one GPU, so switching to one means splitting it
 # across however many the job was allocated. 1 is correct for the 8B.
-TP = int(os.environ.get("LIMITATIO_TP", "1"))
-# LIMITATIO_POINT=1 makes the model point at the span instead of copying it.
+TP = int(_opt("tp", 1))
+# `point = true` makes the model point at the span instead of copying it.
 # 13 per cent of copied spans came back altered -- a typo, a German ss written
 # as the eszett Swiss German does not use, an invented <cite> tag, a changed
 # declension -- and build.compile_all drops the whole predicate for any one of
 # them, which was 15 of 50 blocks. A sliced span cannot be any of those things.
-POINT = os.environ.get("LIMITATIO_POINT") == "1"
-# LIMITATIO_GROUP=1 re-enables disjunctions. Off by default: on the one block
+POINT = _flag("point")
+# `group = true` re-enables disjunctions. Off by default: on the one block
 # it was built for it produced single-member groups, failed to group the
 # disjunction it was added for, lost every annotated condition, and the model
 # began misspelling spans it had copied verbatim for three runs. Kept so the
 # experiment can be repeated once the extraction is steadier.
-GROUP = os.environ.get("LIMITATIO_GROUP") == "1"
+GROUP = _flag("group")
+# What one call is shown. "clause" is the structure parser's leaves and
+# introductions; "segment" is the flat split on markup, which is what ran
+# before the parser; "block" is the whole plain text in one call, which is the
+# control for whether any of the upstream work earns its place.
+UNIT = str(_opt("unit", "clause"))
+# The output budget, not the context, is what binds. One call per clause emits
+# one or two conditions; one call per block has to emit every condition in it,
+# and at roughly 75 tokens a condition the 512 that was ample per clause
+# truncated the generation for every block over ~1500 characters. The prefix
+# before the cut is now salvaged, but a block whose conditions do not fit still
+# loses its tail, so the budget has to be set per unit. `ctx` only has to hold
+# the prompt plus `out`: the longest block is ~2700 tokens.
+OUT = int(_opt("out", 2048))
+CTX = int(_opt("ctx", 8192))
 # Apertus-8B in bf16 is ~16.1 GB and the student cluster caps a job at one
 # 15.9 GB card, so the weights have to be quantized to run there at all. fp8 is
 # native on Blackwell and halves them. It changes the numerics, so it is part of
 # the run's identity, not a detail: it lands in NAME and in the MLflow params.
-QUANT = os.environ.get("LIMITATIO_QUANT") or None
+QUANT = _opt("quant") or None
 NAME = f"llm:{MODEL}" + (f"+{QUANT}" if QUANT else "")
 
 
@@ -213,7 +260,7 @@ def _slice(words: list[str], c) -> dict:
 def _engine():
     from vllm import LLM
 
-    return LLM(model=MODEL, seed=0, max_model_len=4096, tensor_parallel_size=TP,
+    return LLM(model=MODEL, seed=0, max_model_len=CTX, tensor_parallel_size=TP,
                quantization=QUANT, gpu_memory_utilization=0.92)
 
 
@@ -228,34 +275,126 @@ def _params():
     return SamplingParams(
         temperature=0,
         seed=0,
-        max_tokens=512,
+        max_tokens=OUT,
         structured_outputs=StructuredOutputsParams(json=SCHEMA),
     )
 
 
-def _conditions(raw: str, words: list[str] | None = None) -> list:
-    """One model answer to conditions. Empty on a truncated generation,
-    which is the one way guided decoding still yields unparseable text."""
-    try:
-        if POINT:
-            pointed = Pointed.model_validate_json(raw).conditions
-            return [LEAF.validate_python(_slice(words or [], c)) for c in pointed]
-        return Extracted.model_validate_json(raw).conditions
-    except ValidationError:
+#: Answers that only parsed because the tail was dropped. Truncation is a
+#: quality signal, not a detail, so it is counted and reported rather than
+#: absorbed silently by the salvage below.
+TRUNCATED = 0
+
+
+def _objects(raw: str) -> list[dict]:
+    """Every whole object in a cut-off `{"conditions": [{...}, {...`.
+
+    Guided decoding that runs out of tokens leaves a prefix: some number of
+    complete conditions, then half of one. The prefix is the model's actual
+    answer for everything before the cut, so decoding object by object keeps it
+    and loses only the fragment. `raw_decode` stops at the first thing that is
+    not a complete value, which is exactly the fragment, the closing `]`, or
+    the end of the string.
+    """
+    i = raw.find("[")
+    if i < 0:
         return []
+    dec, out, i = json.JSONDecoder(), [], i + 1
+    while i < len(raw):
+        while i < len(raw) and raw[i] in ", \t\r\n":
+            i += 1
+        try:
+            obj, i = dec.raw_decode(raw, i)
+        except ValueError:
+            break
+        out.append(obj)
+    return [o for o in out if isinstance(o, dict)]
+
+
+def _conditions(raw: str, words: list[str] | None = None) -> list:
+    """One model answer to conditions.
+
+    A truncated generation is the one way guided decoding still yields
+    unparseable text. Validating the whole answer then fails, which used to
+    drop the block entirely -- 17 of 50 in the block control, every one of them
+    a block whose conditions did not fit the output budget. The conditions
+    before the cut are well-formed and are kept.
+    """
+    global TRUNCATED
+    try:
+        return _validate(json.loads(raw), words)
+    except (ValidationError, json.JSONDecodeError):
+        pass
+    TRUNCATED += 1
+    out = []
+    for obj in _objects(raw):
+        try:
+            out += _validate({"conditions": [obj]}, words)
+        except ValidationError:
+            continue
+    return out
+
+
+def _validate(payload: dict, words: list[str] | None) -> list:
+    if POINT:
+        pointed = Pointed.model_validate(payload).conditions
+        return [LEAF.validate_python(_slice(words or [], c)) for c in pointed]
+    return Extracted.model_validate(payload).conditions
+
+
+def _ask(units: list[str]) -> list[list]:
+    """One constrained call per unit, conditions back in the same order."""
+    if not units:
+        return []
+    shown = [number(u) if POINT else u for u in units]
+    convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
+    outs = _engine().chat(convs, _params())
+    return [_conditions(o.outputs[0].text, u.split()) for o, u in zip(outs, units, strict=True)]
+
+
+def _flat(answers: list[list]):
+    out = dedupe([c for a in answers for c in a])
+    return AllOf(of=out) if out else None
 
 
 def _entry(segs: list[str]):
-    if not segs:
-        return None
-    shown = [number(s) if POINT else s for s in segs]
-    convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
-    outs = _engine().chat(convs, _params())
-    items = dedupe(
-        [c for o, s in zip(outs, segs, strict=True)
-         for c in _conditions(o.outputs[0].text, s.split())]
-    )
-    out = [AnyOf(of=x.of) if isinstance(x, Group) else x for x in items]
+    """Extract per clause, and take the tree from the text rather than the model.
+
+    The structure parser has already read the layout: a heading introducing a
+    list, its items, and whether the introduction says they are cumulative or
+    alternatives. So a disjunction becomes an AnyOf because the German says
+    "einer oder mehrere", not because a model inferred it from a fragment that
+    never contained the heading.
+    """
+    if UNIT == "block":
+        # one call, the whole text, no tree to hang the answers on
+        return _flat(_ask(segs))
+    if UNIT == "segment":
+        return _flat(_ask(segs))
+
+    tree = structure.parse(segs)
+    units = structure.clauses(tree)
+    answers = dict(zip(units, _ask(units), strict=True))
+
+    out: list = []
+    for node in tree:
+        if isinstance(node, structure.Clause):
+            out += answers.get(node.text, [])
+            continue
+        # the introduction's own conditions hold for every alternative, so they
+        # sit beside the group rather than inside it
+        out += answers.get(node.intro, []) if node.intro else []
+        found = [c for child in node.children for c in answers.get(child.text, [])]
+        if not found:
+            continue
+        # a group of one is AllOf with extra steps, and a cumulative group is
+        # already what the surrounding AllOf means
+        if node.connective == "any" and len(found) > 1:
+            out.append(AnyOf(of=found))
+        else:
+            out += found
+
+    out = dedupe(out)
     return AllOf(of=out) if out else None
 
 

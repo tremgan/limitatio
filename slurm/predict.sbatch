@@ -32,18 +32,17 @@ ln -sf libcudart.so.13 "$CUDA_LIB/libcudart.so"
 export LIBRARY_PATH="$CUDA_LIB:${LIBRARY_PATH:-}"
 export LD_LIBRARY_PATH="$CUDA_LIB:${LD_LIBRARY_PATH:-}"
 
-export LIMITATIO_TP="${LIMITATIO_TP:-1}"
-export LIMITATIO_QUANT="${LIMITATIO_QUANT:-fp8_per_tensor}"
+# Which [run.<name>] table in experiments.toml this job runs. Everything else
+# -- model, quantization, unit, budgets -- comes from that table, so the job
+# carries a name rather than nine environment variables. Any one field can
+# still be overridden with its LIMITATIO_<FIELD> variable.
+export LIMITATIO_RUN="${LIMITATIO_RUN:-clause}"
 export HF_HUB_DISABLE_TELEMETRY=1
 export TOKENIZERS_PARALLELISM=false
 
 echo "node       $(hostname -s)"
-echo "model      ${LIMITATIO_MODEL:-swiss-ai/Apertus-8B-Instruct-2509}"
-echo "prompt     ${LIMITATIO_PROMPT:-built-in}"
-echo "tp         $LIMITATIO_TP"
-echo "quant      ${LIMITATIO_QUANT:-none}"
+echo "run        $LIMITATIO_RUN  (settings printed below, from experiments.toml)"
 echo "only       ${LIMITATIO_ONLY:-all 50 blocks}"
-echo "spans      ${LIMITATIO_POINT:+pointed}${LIMITATIO_POINT:-copied}"
 nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader
 echo
 
@@ -52,7 +51,7 @@ echo
 # without paying for the other 49.
 uv run --no-sync --extra model limitatio-predict --compiler llm \
     ${LIMITATIO_ONLY:+--only "$LIMITATIO_ONLY"} \
-    ${LIMITATIO_ONLY:+--out "eval/preds-only-$LIMITATIO_ONLY${LIMITATIO_POINT:+-pointed}.json"}
+    --out "eval/preds-$LIMITATIO_RUN${LIMITATIO_ONLY:+-only-$LIMITATIO_ONLY}.json"
 
 echo
 echo "done. copy the predictions back and score them where mlflow lives:"

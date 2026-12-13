@@ -46,10 +46,25 @@ def test_oder_between_groups_makes_the_group_a_disjunction():
     assert tree[0].connective == "any"
 
 
-def test_a_heading_is_never_a_clause():
-    """"aHUS-Diagnose bestätigt durch:" became a lab_value with analyte aHUS."""
-    tree = parse(["aHUS-Diagnose bestätigt durch:", "I. ADAMTS13 > 5 %"])
-    assert clauses(tree) == ["ADAMTS13 > 5 %"]
+def test_a_heading_is_scope_and_a_clause_at_once():
+    """It governs the list below it and can state a condition itself.
+
+    "Zur Behandlung von postmenopausalen Frauen mit metastasiertem Brustkrebs:"
+    names the disease the whole list is about. Treating an introduction as mere
+    scaffolding lost six annotated conditions, four of them diagnoses -- the
+    same mistake as routing away a duty sentence that also states a threshold.
+
+    The cost is that a heading like "aHUS-Diagnose bestätigt durch:" is offered
+    for extraction again, and once produced a lab_value with analyte aHUS. That
+    is what the span guards are for; losing a real diagnosis is not recoverable
+    at all.
+    """
+    tree = parse(["Zur Behandlung bei metastasiertem Brustkrebs:", "- in Kombination mit Fulvestrant"])
+    assert clauses(tree) == [
+        "Zur Behandlung bei metastasiertem Brustkrebs:",
+        "in Kombination mit Fulvestrant",
+    ]
+    assert tree[0].intro.endswith(":"), "it is still the group's scope"
 
 
 def test_prose_closes_an_open_list():
