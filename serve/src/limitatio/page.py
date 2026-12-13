@@ -64,7 +64,11 @@ PAGE = """<!doctype html>
  *{box-sizing:border-box}
  html{-webkit-text-size-adjust:100%}
  body{margin:0;background:var(--bg);color:var(--fg);
-      font:400 15px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;
+      /* Nimbus Sans is URW's Helvetica, shipped with most Linux distributions,
+         so it comes before Arial: same metrics either way, but the letterforms
+         are Helvetica's rather than a near miss. No webfont, so no request to
+         a third party from a page about health coverage. */
+      font:400 15px/1.5 "Helvetica Neue",Helvetica,"Nimbus Sans",Arial,sans-serif;
       -webkit-font-smoothing:antialiased}
  .wrap{max-width:720px;margin:0 auto;padding:56px 24px 96px}
  h1{font-size:15px;font-weight:700;margin:0;letter-spacing:.14em;text-transform:uppercase}
