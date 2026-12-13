@@ -109,9 +109,21 @@ def parse(segments: list[str]) -> list:
 
 
 def clauses(tree: list) -> list[str]:
-    """Every leaf, which is what a per-clause extractor is asked about."""
-    return [
-        c.text
-        for n in tree
-        for c in (n.children if isinstance(n, Group) else [n])
-    ]
+    """Everything an extractor is asked about: the leaves and the introductions.
+
+    An introduction is scope *and* a condition. "Zur Behandlung von
+    postmenopausalen Frauen mit metastasiertem Brustkrebs:" names the disease
+    the whole list is about, and dropping it as mere scaffolding lost six
+    annotated conditions, four of them diagnoses. Same mistake as routing a
+    duty away when the duty sentence also states a threshold: a structural rule
+    that discards text containing conditions.
+    """
+    out = []
+    for n in tree:
+        if isinstance(n, Group):
+            if n.intro:
+                out.append(n.intro)
+            out += [c.text for c in n.children]
+        else:
+            out.append(n.text)
+    return out

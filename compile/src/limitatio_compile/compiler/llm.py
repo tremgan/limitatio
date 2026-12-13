@@ -273,6 +273,9 @@ def _entry(segs: list[str]):
         if isinstance(node, structure.Clause):
             out += answers.get(node.text, [])
             continue
+        # the introduction's own conditions hold for every alternative, so they
+        # sit beside the group rather than inside it
+        out += answers.get(node.intro, []) if node.intro else []
         found = [c for child in node.children for c in answers.get(child.text, [])]
         if not found:
             continue
