@@ -24,6 +24,7 @@ eval = ["mlflow>=3.0"]
 
 [project.scripts]
 limitatio-pull = "limitatio_compile.pull:main"
+limitatio-atc = "limitatio_compile.atc:main"
 limitatio-build = "limitatio_compile.build:main"
 limitatio-eval = "limitatio_compile.compiler.eval:main"
 limitatio-predict = "limitatio_compile.compiler.predict:main"
