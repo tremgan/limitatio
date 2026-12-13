@@ -29,6 +29,7 @@ limitatio-build = "limitatio_compile.build:main"
 limitatio-eval = "limitatio_compile.compiler.eval:main"
 limitatio-predict = "limitatio_compile.compiler.predict:main"
 limitatio-score = "limitatio_compile.compiler.score:main"
+limitatio-union = "limitatio_compile.compiler.union:main"
 
 [build-system]
 requires = ["hatchling"]

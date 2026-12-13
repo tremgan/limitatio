@@ -133,6 +133,41 @@ def flat(preds: list[dict]) -> list[dict]:
     return out
 
 
+def paired(a: list[tuple[list, list]], b: list[tuple[list, list]], strict: bool,
+           n: int = 10000, seed: int = 0) -> dict:
+    """Is b better than a, on the same blocks?
+
+    Comparing two intervals is the wrong test: per-block variance appears in
+    both and swamps the difference. Resampling the same blocks for both and
+    taking the difference inside each draw cancels it. An interval on the
+    difference that excludes zero is a result; two overlapping intervals are
+    not evidence of anything.
+    """
+    rows = []
+    for (pa, g), (pb, _) in zip(a, b, strict=True):
+        ma, mb = match(pa, g, strict), match(pb, g, strict)
+        rows.append(((len(ma), len(pa), len(g)), (len(mb), len(pb), len(g))))
+
+    rnd = random.Random(seed)
+    diffs = {"precision": [], "recall": [], "f1": []}
+    for _ in range(n):
+        draw = [rows[rnd.randrange(len(rows))] for _ in rows]
+        out = []
+        for side in (0, 1):
+            tp, npred, ngold = (sum(r[side][i] for r in draw) for i in range(3))
+            p, r = _pr(tp, npred, ngold)
+            out.append((p, r, _f1(p, r)))
+        for i, k in enumerate(("precision", "recall", "f1")):
+            diffs[k].append(out[1][i] - out[0][i])
+
+    res = {}
+    for k, v in diffs.items():
+        lo, hi = statistics.quantiles(v, n=40)[0], statistics.quantiles(v, n=40)[38]
+        res[k] = {"delta": statistics.mean(v), "lo": lo, "hi": hi,
+                  "decisive": lo > 0 or hi < 0}
+    return res
+
+
 def conditions(pairs: list[tuple[list, list]], strict: bool) -> dict:
     kind = defaultdict(lambda: [0, 0, 0])
     per_block = []
@@ -201,6 +236,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("preds", type=pathlib.Path)
     ap.add_argument("--gold", type=pathlib.Path, default=GOLD)
+    ap.add_argument("--against", type=pathlib.Path, default=None,
+                    help="a second predictions file, compared on the same blocks")
     ap.add_argument("--no-mlflow", action="store_true")
     a = ap.parse_args()
 
@@ -213,6 +250,21 @@ def main() -> None:
             continue
         pairs.append((flat(row["pred"]), g["conditions"]))
         by_hash[row["text_hash"]] = row["pred"]
+
+    if a.against:
+        other = json.loads(a.against.read_text())
+        obi = {r["text_hash"]: flat(r["pred"]) for r in other["rows"]}
+        base = [(obi.get(r["text_hash"], []), gold[r["text_hash"]]["conditions"])
+                for r in blob["rows"] if r["text_hash"] in gold]
+        print(f"{other['meta']['name']}\n  vs\n{blob['meta']['name']}\n")
+        for label, strict in (("DETECTION", False), ("EXACT", True)):
+            res = paired(base, pairs, strict)
+            print(f"== {label}, difference over the same blocks")
+            for k, d in res.items():
+                mark = "  <- excludes zero" if d["decisive"] else ""
+                print(f"   {k:10} {d['delta']:+6.1%}  [{d['lo']:+.1%}, {d['hi']:+.1%}]{mark}")
+            print()
+        return
 
     det = conditions(pairs, strict=False)
     exa = conditions(pairs, strict=True)

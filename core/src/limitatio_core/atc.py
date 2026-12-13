@@ -13,7 +13,9 @@ and a wrong entry produces a confidently wrong verdict with a perfectly valid
 span attached. Unreviewed entries resolve to nothing rather than to a guess.
 """
 
+import functools
 import json
+import os
 import pathlib
 import re
 
@@ -64,3 +66,17 @@ class Atc:
         if not pre or not got:
             return None
         return any(subsumes(p, c) for p in pre for c in got)
+
+
+@functools.lru_cache(maxsize=1)
+def default() -> "Atc | None":
+    """The vocabulary, if it was shipped. None when it was not.
+
+    Serving must work without it: an evaluator that refuses to answer because a
+    data file is absent is worse than one that falls back to lexical matching.
+    """
+    drugs = pathlib.Path(os.environ.get("LIMITATIO_DATA", "data")) / "atc-drugs.json"
+    classes = pathlib.Path(os.environ.get("LIMITATIO_VOCAB", "vocab")) / "atc-classes.json"
+    if not (drugs.exists() and classes.exists()):
+        return None
+    return Atc.load(drugs, classes)
