@@ -1,6 +1,6 @@
 """Delta Lake as the system of record for compiled predicates.
 
-Why a lakehouse table for 1,917 rows, which is not scale: the data is a monthly
+Why a lakehouse table for 2,255 rows, which is not scale: the data is a monthly
 regulatory feed where the question that matters is what changed between two
 publications, and where a case has to be evaluated against the text that was in
 force on the treatment date. That is slowly-changing-dimension data, and MERGE

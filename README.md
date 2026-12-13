@@ -266,8 +266,22 @@ spans.coverage(entry, full text)          -> 14.29%
 spans.coverage(entry, condition segments) -> 56.47%    the honest denominator
 ```
 
-**Stage 9, `report()`** with a 61 year old, second line, explicitly no partner,
-60 mg daily:
+**Stage 9, `report()`.** The other half of the input: a 61 year old on
+second-line treatment after nivolumab failed, with no combination partner
+planned, at 60 mg daily.
+
+```json
+{ "age_years": 61,
+  "line_of_therapy": 2,
+  "combination_partners": [],
+  "planned_dose_mg": 60,
+  "planned_dose_per": "day",
+  "prior_therapies": [{"name": "Nivolumab", "outcome": "failed"}] }
+```
+
+`combination_partners` is `[]` and not absent: the request states there is no
+partner, which is a violation. A field left out would read as unknown instead,
+and the risk profile below is exactly that case.
 
 ```json
 { "verdict": "violated",
@@ -359,10 +373,11 @@ https://epl.bag.admin.ch/api/sl/public/medicinal-products?page=1&size=100
 ```
 
 Pages are 1-indexed, `size` silently caps at 100, so the full list is 34 pages
-and about 7 MB. The gzipped snapshot is committed on purpose: a new month is a
-new dated file, so `git diff` shows exactly which Limitationes moved, and
-`validFrom`/`validTo` let a case be evaluated against the text that applied on
-the treatment date.
+and about 7 MB. Each pull writes a dated snapshot under `data/`, which is
+ignored, and lands the same publication in the `sl_raw` bronze table, which is
+where a superseded text stays readable. `changed_between()` answers what moved
+between two publications, and `validFrom`/`validTo` let a case be evaluated
+against the text that applied on the treatment date.
 
 Conditions compose. A preparation carries a general block, coded `.XX`, whose
 duties apply on top of whichever indication block matches, plus one block per
@@ -373,7 +388,7 @@ forest.
 ## Usage
 
 ```bash
-uv sync                                  # installs both workspace members
+uv sync                                  # installs all three workspace members
 uv run limitatio-pull                      # SL -> data/sl-YYYY-MM.json.gz
 uv run limitatio-build                      # -> Delta table + data/predicates-YYYY-MM.json.gz
 uv run pytest -q
@@ -428,11 +443,14 @@ inside the exception; this says whether you are inside it.
 ## Not here yet
 
 - A measured LLM compile. `compiler/llm.py` has never run against the corpus.
-- `eval/gold.jsonl`, hand-annotated predicates, and more cases in `eval/cases/`
-  written from the prose rather than synthesised from a predicate.
+- A reviewed gold set. `eval/gold.jsonl` holds 50 blocks and `eval/cases/` 20
+  cases, both written from the prose, and both marked `reviewed: false` because
+  a model wrote them. They size the gap and dry-run the scorer; a model
+  compiler cannot be reported against labels another model produced.
 - Concept linking, mapping free text like "zielgerichtete Therapie gegen VEGF"
   onto ATC codes from the `/filters` endpoint. This is the weakest part of the
   design: a wrong mapping yields a confidently wrong verdict with a perfectly
   valid span attached.
-- No database. 1,917 distinct blocks fit in memory and the inverted query is a
-  linear scan. Revisit if the predicate table outgrows a process.
+- No database. 2,255 records over 1,600 distinct texts fit in memory and the
+  inverted query is a linear scan. Revisit if the predicate table outgrows a
+  process.
