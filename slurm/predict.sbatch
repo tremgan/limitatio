@@ -23,8 +23,17 @@ set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$HOME/limitatio}"
 mkdir -p slurm/logs
 
+# vLLM JIT-compiles kernels with nvcc at startup, and the link fails with
+# "cannot find -lcudart": torch ships libcudart.so.13 but no unversioned
+# symlink, which is what -lcudart resolves against. Point the linker and the
+# loader at torch's own CUDA libraries and give them the name they expect.
+CUDA_LIB="$PWD/.venv/lib/python3.12/site-packages/nvidia/cu13/lib"
+ln -sf libcudart.so.13 "$CUDA_LIB/libcudart.so"
+export LIBRARY_PATH="$CUDA_LIB:${LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="$CUDA_LIB:${LD_LIBRARY_PATH:-}"
+
 export LIMITATIO_TP="${LIMITATIO_TP:-1}"
-export LIMITATIO_QUANT="${LIMITATIO_QUANT:-fp8}"
+export LIMITATIO_QUANT="${LIMITATIO_QUANT:-fp8_per_tensor}"
 export HF_HUB_DISABLE_TELEMETRY=1
 export TOKENIZERS_PARALLELISM=false
 
