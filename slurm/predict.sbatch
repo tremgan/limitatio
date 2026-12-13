@@ -3,15 +3,17 @@
 #
 #   sbatch slurm/predict.sbatch
 #
-# Two GPUs because Apertus-8B in bf16 is ~16.1 GB and a 5060 Ti has 15.9 GB:
-# it does not fit on one card, with or without KV cache. LIMITATIO_TP splits it.
+# One GPU because the scheduler caps a student job at one, whatever is asked.
+# Apertus-8B in bf16 is ~16.1 GB against the card's 15.9 GB, so it is loaded in
+# fp8, which is native on Blackwell and halves the weights.
 #
 # Run `uv sync --extra model` and pre-download the weights on the login node
 # first; both need only the network, and doing them here burns GPU time.
 #
 #SBATCH --account=dl
 #SBATCH --partition=jobs
-#SBATCH --gpus=5060ti:2
+#SBATCH --gpus=1
+#SBATCH --constraint=5060ti
 #SBATCH --time=01:00:00
 #SBATCH --job-name=limitatio-predict
 #SBATCH --output=slurm/logs/%x-%j.out
@@ -21,7 +23,8 @@ set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$HOME/limitatio}"
 mkdir -p slurm/logs
 
-export LIMITATIO_TP="${LIMITATIO_TP:-2}"
+export LIMITATIO_TP="${LIMITATIO_TP:-1}"
+export LIMITATIO_QUANT="${LIMITATIO_QUANT:-fp8}"
 export HF_HUB_DISABLE_TELEMETRY=1
 export TOKENIZERS_PARALLELISM=false
 
@@ -29,11 +32,12 @@ echo "node       $(hostname -s)"
 echo "model      ${LIMITATIO_MODEL:-swiss-ai/Apertus-8B-Instruct-2509}"
 echo "prompt     ${LIMITATIO_PROMPT:-built-in}"
 echo "tp         $LIMITATIO_TP"
+echo "quant      ${LIMITATIO_QUANT:-none}"
 nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader
 echo
 
 # --no-sync: the environment is built on the login node, not on a GPU.
-srun uv run --no-sync --extra model limitatio-predict --compiler llm
+uv run --no-sync --extra model limitatio-predict --compiler llm
 
 echo
 echo "done. copy the predictions back and score them where mlflow lives:"

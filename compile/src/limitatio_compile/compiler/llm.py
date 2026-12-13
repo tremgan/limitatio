@@ -31,7 +31,12 @@ PROMPT = os.environ.get("LIMITATIO_PROMPT")
 # A 70B in bf16 does not fit one GPU, so switching to one means splitting it
 # across however many the job was allocated. 1 is correct for the 8B.
 TP = int(os.environ.get("LIMITATIO_TP", "1"))
-NAME = f"llm:{MODEL}"
+# Apertus-8B in bf16 is ~16.1 GB and the student cluster caps a job at one
+# 15.9 GB card, so the weights have to be quantized to run there at all. fp8 is
+# native on Blackwell and halves them. It changes the numerics, so it is part of
+# the run's identity, not a detail: it lands in NAME and in the MLflow params.
+QUANT = os.environ.get("LIMITATIO_QUANT") or None
+NAME = f"llm:{MODEL}" + (f"+{QUANT}" if QUANT else "")
 
 
 class Extracted(BaseModel):
@@ -100,7 +105,8 @@ SYSTEM = pathlib.Path(PROMPT).read_text() if PROMPT else _DEFAULT_SYSTEM
 def _engine():
     from vllm import LLM
 
-    return LLM(model=MODEL, seed=0, max_model_len=4096, tensor_parallel_size=TP)
+    return LLM(model=MODEL, seed=0, max_model_len=4096, tensor_parallel_size=TP,
+               quantization=QUANT, gpu_memory_utilization=0.92)
 
 
 @functools.cache
