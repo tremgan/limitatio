@@ -266,7 +266,9 @@ spans.coverage(entry, full text)          -> 14.29%
 spans.coverage(entry, condition segments) -> 56.47%    the honest denominator
 ```
 
-**Stage 9, `report()`.** The case, which is the other half of the input:
+**Stage 9, `report()`.** The other half of the input: a 61 year old on
+second-line treatment after nivolumab failed, with no combination partner
+planned, at 60 mg daily.
 
 ```json
 { "age_years": 61,
