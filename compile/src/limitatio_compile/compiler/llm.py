@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_mode
 from pydantic_core import PydanticUndefined
 
 from .. import segment, structure
-from . import baseline, dedupe
+from . import baseline, dedupe, negate, split_partners
 
 RUNS = pathlib.Path(os.environ.get("LIMITATIO_EXPERIMENTS", "experiments.toml"))
 
@@ -353,7 +353,7 @@ def _ask(units: list[str]) -> list[list]:
 
 
 def _flat(answers: list[list]):
-    out = dedupe([c for a in answers for c in a])
+    out = dedupe(negate(split_partners([c for a in answers for c in a])))
     return AllOf(of=out) if out else None
 
 
@@ -394,7 +394,7 @@ def _entry(segs: list[str]):
         else:
             out += found
 
-    out = dedupe(out)
+    out = dedupe(negate(split_partners(out)))
     return AllOf(of=out) if out else None
 
 

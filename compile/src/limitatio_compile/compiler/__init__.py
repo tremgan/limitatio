@@ -3,6 +3,108 @@ and a `NAME` that lands in the lake as the predicate's provenance.
 """
 
 import json
+import re
+
+# German negation cues that scope over a following noun phrase. `nicht` is
+# deliberately absent: it occurs in 14 per cent of condition segments, almost
+# always modifying an adjective ("nicht genügend wirksam", which is an outcome,
+# not a negation) or welded into a disease name ("nicht-kleinzelliges
+# Bronchialkarzinom"), so it carries no usable signal at this granularity.
+NEG_CUE = re.compile(r"\bkein\w*\b|\bohne\b|\bweder\b", re.IGNORECASE)
+# "mit oder ohne sekundäre Generalisierung" marks the feature as irrelevant,
+# not forbidden, and the construction appears in 217 condition segments. Left
+# in, it negated a Keppra diagnosis and turned a correct `violated` into
+# `unknown` -- which F1 barely noticed and the case set caught.
+INDIFFERENT = re.compile(r"\bmit\s*(?:oder|und|/)\s*ohne\b", re.IGNORECASE)
+
+
+def _concepts(c) -> list[str]:
+    """The words the condition is about, whatever kind it is. Kinds whose claim
+    is numeric -- an age bound, a dose ceiling, a line of therapy -- have none,
+    and are left alone: "nicht älter als 18" is a `max_years`, not a negation."""
+    d = json.loads(c.model_dump_json()) if hasattr(c, "model_dump_json") else dict(c)
+    vals = list(d.get("any_of") or [])
+    vals += [d[k] for k in ("partner", "level", "analyte") if isinstance(d.get(k), str)]
+    return [v for v in vals if isinstance(v, str) and v]
+
+
+def negate(conds: list) -> list:
+    """Set the negation flag from the span, for both compilers.
+
+    Neither compiler sets it: on the annotated set the model marked one of
+    eight, and all five disagreements were in the direction that matters --
+    the text forbids a prior therapy, the predicate ends up requiring it, and
+    a case that should be refused is approved.
+
+    A cue alone is not enough. `kein` negates whatever noun follows it, which
+    is often not the condition's own concept:
+
+        "In Kombination mit folgenden Therapieoptionen, wenn mit diesen
+         Behandlungen keine ausreichende Kontrolle erreicht wird"
+
+    there it negates the control achieved, not the combination partner, and
+    flipping that condition would forbid a therapy the text requires. German
+    negation precedes what it scopes over, so the cue has to appear before the
+    concept it would negate. That separates every true case from every false
+    one on the annotated set, and leaves the numeric kinds untouched.
+    """
+    for c in conds:
+        # a group has no span of its own; the flag belongs to its members
+        if (members := getattr(c, "of", None)) is not None:
+            negate(members)
+            continue
+        if getattr(c, "negated", False) or not getattr(c, "span", ""):
+            continue
+        span = INDIFFERENT.sub(" ", c.span)
+        cue = NEG_CUE.search(span)
+        if not cue:
+            continue
+        low = span.lower()
+        at = [i for i in (low.find(v.lower()) for v in _concepts(c)) if i >= 0]
+        if at and cue.start() < min(at):
+            c.negated = True
+    return conds
+
+
+# "Melphalan und Prednison" is two required partners, "CVP oder CHOP" is a
+# choice between two, and `partner` holds one name. Both the rules and the
+# model resolved that by putting the whole phrase in the field, where it
+# matches no drug the case can carry; the annotator resolved it by keeping the
+# first name and dropping the rest. Splitting on the conjunction the text
+# actually used is the only reading that is not a guess.
+# The comma branch has to come last, or "A, B, und C" splits into "A", "B",
+# "und C" -- the comma matches before the conjunction it introduces.
+_CONJ = re.compile(r"\s*,?\s*\bund\s*/\s*oder\b\s*|\s*,?\s*\bund\b\s*|\s*,?\s*\boder\b\s*|\s*,\s*", re.IGNORECASE)
+_ANY = re.compile(r"\boder\b", re.IGNORECASE)
+
+
+def split_partners(conds: list) -> list:
+    """One `combination_partner` per partner, joined the way the text joins them.
+
+    `und` leaves them side by side in the enclosing AllOf, because that is
+    already a conjunction. `oder` and `und/oder` build an AnyOf, which is a
+    decision taken from the conjunction in the prose rather than from the
+    model -- the same reason the structure parser reads the tree off the
+    layout instead of asking.
+    """
+    from limitatio_core.schema import AnyOf
+
+    out = []
+    for c in conds:
+        name = getattr(c, "partner", None)
+        if not name or not _CONJ.search(name):
+            out.append(c)
+            continue
+        parts = [p.strip() for p in _CONJ.split(name) if p.strip()]
+        if len(parts) < 2:
+            out.append(c)
+            continue
+        split = [c.model_copy(update={"partner": p}) for p in parts]
+        if _ANY.search(name):
+            out.append(AnyOf(of=split))
+        else:
+            out += split
+    return out
 
 
 def _flatten(conds: list) -> list:
