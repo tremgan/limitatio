@@ -3,6 +3,13 @@
 > In Switzerland, a **limitatio** (marked with an **L** in the Federal Office of
 > Public Health's Spezialitätenliste) is a condition or restriction on when
 > basic health insurance (OKP) covers a prescription medication.
+>
+> <sub>Art. 52 KVG (SR 832.10) makes the obligation to pay reach only drugs on
+> the SL and used within their Limitierung. Art. 73 KVV (SR 832.102) is the
+> clause that lets the BAG attach one, and confines it to quantity or medical
+> indications. The practice, including the **L** marking, is set out in the
+> BAG's [Handbuch betreffend die
+> Spezialitätenliste](https://www.bag.admin.ch/dam/de/sd-web/eWqYyGMBwYb0/handbuch-betreffend-die-spezialitaetenliste-gueltig-ab-1-1-2025.pdf).</sub>
 
 Swiss health insurance pays for a drug only when it is used inside the fine
 print attached to its listing, and stepping outside that fine print voids
