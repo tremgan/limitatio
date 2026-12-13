@@ -2,14 +2,16 @@
 so request time is pure predicate evaluation.
 """
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from limitatio_core.evaluate import report
 from limitatio_core.schema import Case
 from pydantic import BaseModel
 
 from . import store
+from .limits import BodyLimit
 from .page import PAGE
 
 app = FastAPI(title="limitatio", description=__doc__)
@@ -18,6 +20,34 @@ app = FastAPI(title="limitatio", description=__doc__)
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
 )
+app.add_middleware(BodyLimit)
+
+
+@app.exception_handler(RequestValidationError)
+def _validation(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """Report what was wrong without quoting the offending value back.
+
+    FastAPI's own handler echoes the input, and a NaN dose then crashed the
+    handler itself on serialisation: the rejection became a 500. Naming the
+    field and the reason is enough, and it stops arbitrary input round-tripping
+    through the error path.
+    """
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": [
+                {"loc": e.get("loc", []), "msg": e.get("msg", ""), "type": e.get("type", "")}
+                for e in exc.errors()
+            ]
+        },
+    )
+
+
+@app.exception_handler(RecursionError)
+def _too_deep(_: Request, __: RecursionError) -> JSONResponse:
+    """Nested JSON deep enough to exhaust the parser's stack. Small enough to
+    pass the body limit, so it needs its own answer rather than a 500."""
+    return JSONResponse(status_code=400, content={"detail": "json nested too deeply"})
 
 
 class CheckRequest(BaseModel):

@@ -6,7 +6,7 @@ verbatim span it was compiled from, which is what spans.py checks.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 DosePer = Literal["day", "week", "month", "administration"]
 LabOp = Literal["<", "<=", ">", ">=", "=="]
@@ -172,6 +172,10 @@ class PriorTherapyRecord(BaseModel):
 class Case(BaseModel):
     """A patient case. Every field is optional: absent means the request is
     silent on it, which the evaluator reports as unknown rather than false."""
+
+    # NaN compares False against every bound, so a NaN dose read as `violated`
+    # rather than being refused. Reject it at the edge instead.
+    model_config = ConfigDict(allow_inf_nan=False)
 
     age_years: float | None = None
     diagnosis: list[str] | None = None
