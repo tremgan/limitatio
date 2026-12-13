@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_mode
 from pydantic_core import PydanticUndefined
 
 from .. import segment, structure
-from . import baseline, dedupe, negate, split_partners
+from . import baseline, dedupe, negate, remote, split_partners
 
 RUNS = pathlib.Path(os.environ.get("LIMITATIO_EXPERIMENTS", "experiments.toml"))
 
@@ -61,6 +61,10 @@ def _flag(key: str) -> bool:
 
 
 MODEL = str(_opt("model", "swiss-ai/Apertus-8B-Instruct-2509"))
+# Set `base_url` to run against a hosted OpenAI-compatible endpoint instead of
+# loading weights locally. The 70B does not fit on the student cluster -- not
+# the disk, let alone the one 15.9 GB card -- so this is how it runs at all.
+BASE_URL = _opt("base_url") or None
 # The one per-experiment thing that would otherwise be baked into the image.
 # Point `prompt` at a file to try a variant without rebuilding; the prompt's
 # hash lands in the predictions file and in the MLflow run either way.
@@ -348,8 +352,11 @@ def _ask(units: list[str]) -> list[list]:
         return []
     shown = [number(u) if POINT else u for u in units]
     convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
-    outs = _engine().chat(convs, _params())
-    return [_conditions(o.outputs[0].text, u.split()) for o, u in zip(outs, units, strict=True)]
+    if BASE_URL:
+        raw = remote.generate(convs, BASE_URL, MODEL, SCHEMA, OUT)
+    else:
+        raw = [o.outputs[0].text for o in _engine().chat(convs, _params())]
+    return [_conditions(t, u.split()) for t, u in zip(raw, units, strict=True)]
 
 
 def _flat(answers: list[list]):

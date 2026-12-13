@@ -52,3 +52,44 @@ unit = "clause"
 point = true
 out = 2048
 ctx = 8192
+
+[run.bf16]
+# The control for quantization. 8B in bf16 is 16.1 GB against a 15.9 GB card,
+# so it needs two of them -- which the QOS has allowed all along (4 GPUs on one
+# node); `--gpus=5060ti:2` silently granting one card was a flag-syntax problem
+# written down as a scheduler cap. Everything else is identical to `clause`, so
+# a difference is the numerics and nothing else. The fp8 runs showed a garbage
+# private-use codepoint mid-word, a German phrase translated to English against
+# an explicit instruction, and generations looping to the output cap on a
+# 58-character clause; those are the kind of thing quantization does, and this
+# is the run that says whether it did.
+model = "swiss-ai/Apertus-8B-Instruct-2509"
+tp = 2
+unit = "clause"
+out = 2048
+ctx = 8192
+
+[run.api70b]
+# Apertus-70B through the hosted endpoint, because it cannot run locally: 140 GB
+# in bf16 and 37 GB at 4 bits against a 22 GB home quota and 23 GB free on the
+# GB10 node, which is the only one with the memory to hold it. A full eval is
+# roughly a quarter of a dollar. The key is LIMITATIO_API_KEY, never a field
+# here. Everything else matches `clause`, so the difference is the model.
+#
+# v1.5 rather than 2509: it is the newer weights, the same price, and it is
+# what `eval/probe.md` was answered by, so this run is the one the probe
+# predicts. `swiss-ai/apertus-70b-instruct` is the 2509 70B if that comparison
+# is wanted later -- a one-field change.
+model = "swiss-ai/apertus-v1.5-70b"
+base_url = "https://api.publicai.co/v1"
+unit = "clause"
+out = 2048
+
+[run.api8b]
+# The same endpoint with the same 8B we run locally. This is the control that
+# says the remote path reproduces the local numbers, before a 70B result from
+# it is believed.
+model = "swiss-ai/apertus-8b-instruct"
+base_url = "https://api.publicai.co/v1"
+unit = "clause"
+out = 2048
