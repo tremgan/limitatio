@@ -1,0 +1,528 @@
+[
+ {
+  "canonical": "Allergologie und klinische Immunologie",
+  "variants": [
+   "Allergologe",
+   "Allergologen",
+   "Allergologie",
+   "Allergologisch",
+   "Immunologe",
+   "Immunologen",
+   "Immunologie",
+   "Immunologisch"
+  ],
+  "corpus_in_context": 75,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Allgemeine Innere Medizin",
+  "variants": [
+   "Allgemeine Innere Medizin"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Anästhesiologie",
+  "variants": [
+   "Anästhesiologe",
+   "Anästhesiologen",
+   "Anästhesiologie",
+   "Anästhesiologisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Angiologie",
+  "variants": [
+   "Angiologe",
+   "Angiologen",
+   "Angiologie",
+   "Angiologisch"
+  ],
+  "corpus_in_context": 7,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Arbeitsmedizin",
+  "variants": [
+   "Arbeitsmedizin"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Chirurgie",
+  "variants": [
+   "Chirurge",
+   "Chirurgen",
+   "Chirurgie",
+   "Chirurgisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Dermatologie und Venerologie",
+  "variants": [
+   "Dermatologe",
+   "Dermatologen",
+   "Dermatologie",
+   "Dermatologisch",
+   "Venerologe",
+   "Venerologen",
+   "Venerologie",
+   "Venerologisch"
+  ],
+  "corpus_in_context": 168,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Endokrinologie / Diabetologie",
+  "variants": [
+   "Diabetologe",
+   "Diabetologen",
+   "Diabetologie",
+   "Diabetologisch",
+   "Endokrinologe",
+   "Endokrinologen",
+   "Endokrinologie",
+   "Endokrinologisch"
+  ],
+  "corpus_in_context": 104,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Gastroenterologie",
+  "variants": [
+   "Gastroenterologe",
+   "Gastroenterologen",
+   "Gastroenterologie",
+   "Gastroenterologisch"
+  ],
+  "corpus_in_context": 89,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Gefässchirurgie",
+  "variants": [
+   "Gefässchirurge",
+   "Gefässchirurgen",
+   "Gefässchirurgie",
+   "Gefässchirurgisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Gynäkologie und Geburtshilfe",
+  "variants": [
+   "Geburtshilfe",
+   "Gynäkologe",
+   "Gynäkologen",
+   "Gynäkologie",
+   "Gynäkologisch"
+  ],
+  "corpus_in_context": 31,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Hämatologie",
+  "variants": [
+   "Hämatologe",
+   "Hämatologen",
+   "Hämatologie",
+   "Hämatologisch"
+  ],
+  "corpus_in_context": 23,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Handchirurgie",
+  "variants": [
+   "Handchirurge",
+   "Handchirurgen",
+   "Handchirurgie",
+   "Handchirurgisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Herz- und thorakale Gefässchirurgie",
+  "variants": [
+   "Gefässchirurge",
+   "Gefässchirurgen",
+   "Gefässchirurgie",
+   "Gefässchirurgisch",
+   "Herz-"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Infektiologie",
+  "variants": [
+   "Infektiologe",
+   "Infektiologen",
+   "Infektiologie",
+   "Infektiologisch"
+  ],
+  "corpus_in_context": 5,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Intensivmedizin",
+  "variants": [
+   "Intensivmedizin"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Kardiologie",
+  "variants": [
+   "Kardiologe",
+   "Kardiologen",
+   "Kardiologie",
+   "Kardiologisch"
+  ],
+  "corpus_in_context": 32,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Kinder- und Jugendmedizin",
+  "variants": [
+   "Jugendmedizin",
+   "Kinder-"
+  ],
+  "corpus_in_context": 39,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Kinder- und Jugendpsychiatrie und -psychotherapie",
+  "variants": [
+   "Kinder-"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Kinderchirurgie",
+  "variants": [
+   "Kinderchirurge",
+   "Kinderchirurgen",
+   "Kinderchirurgie",
+   "Kinderchirurgisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Klinische Pharmakologie und Toxikologie",
+  "variants": [
+   "Klinische Pharmakologe",
+   "Klinische Pharmakologen",
+   "Klinische Pharmakologie",
+   "Klinische Pharmakologisch",
+   "Toxikologe",
+   "Toxikologen",
+   "Toxikologie",
+   "Toxikologisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Medizinische Genetik",
+  "variants": [
+   "Medizinische Genetik"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Medizinische Onkologie",
+  "variants": [
+   "Medizinische Onkologe",
+   "Medizinische Onkologen",
+   "Medizinische Onkologie",
+   "Medizinische Onkologisch",
+   "Onkologe",
+   "Onkologen",
+   "Onkologie",
+   "Onkologisch"
+  ],
+  "corpus_in_context": 56,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Mund-, Kiefer- und Gesichtschirurgie",
+  "variants": [
+   "Gesichtschirurge",
+   "Gesichtschirurgen",
+   "Gesichtschirurgie",
+   "Gesichtschirurgisch",
+   "Mund-"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Nephrologie",
+  "variants": [
+   "Nephrologe",
+   "Nephrologen",
+   "Nephrologie",
+   "Nephrologisch"
+  ],
+  "corpus_in_context": 40,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Neurochirurgie",
+  "variants": [
+   "Neurochirurge",
+   "Neurochirurgen",
+   "Neurochirurgie",
+   "Neurochirurgisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Neurologie",
+  "variants": [
+   "Neurologe",
+   "Neurologen",
+   "Neurologie",
+   "Neurologisch"
+  ],
+  "corpus_in_context": 74,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Nuklearmedizin",
+  "variants": [
+   "Nuklearmedizin"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Ophthalmologie",
+  "variants": [
+   "Ophthalmologe",
+   "Ophthalmologen",
+   "Ophthalmologie",
+   "Ophthalmologisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Orthopädische Chirurgie und Traumatologie des Bewegungsapparates",
+  "variants": [
+   "Bewegungsapparates",
+   "Orthopädische Chirurge",
+   "Orthopädische Chirurgen",
+   "Orthopädische Chirurgie",
+   "Orthopädische Chirurgisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Oto-Rhino-Laryngologie",
+  "variants": [
+   "Oto-Rhino-Laryngologe",
+   "Oto-Rhino-Laryngologen",
+   "Oto-Rhino-Laryngologie",
+   "Oto-Rhino-Laryngologisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Pathologie",
+  "variants": [
+   "Pathologe",
+   "Pathologen",
+   "Pathologie",
+   "Pathologisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Pharmazeutische Medizin",
+  "variants": [
+   "Pharmazeutische Medizin"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Physikalische Medizin und Rehabilitation",
+  "variants": [
+   "Physikalische Medizin",
+   "Rehabilitation"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Plastische, Rekonstruktive und Ästhetische Chirurgie",
+  "variants": [
+   "Chirurge",
+   "Chirurgen",
+   "Chirurgie",
+   "Chirurgisch",
+   "Plastische"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Pneumologie",
+  "variants": [
+   "Pneumologe",
+   "Pneumologen",
+   "Pneumologie",
+   "Pneumologisch"
+  ],
+  "corpus_in_context": 121,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Prävention und Public Health",
+  "variants": [
+   "Prävention"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Psychiatrie und Psychotherapie",
+  "variants": [
+   "Psychiatre",
+   "Psychiatren",
+   "Psychiatrie",
+   "Psychiatrisch",
+   "Psychotherape",
+   "Psychotherapen",
+   "Psychotherapie",
+   "Psychotherapisch"
+  ],
+  "corpus_in_context": 52,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Radiologie",
+  "variants": [
+   "Radiologe",
+   "Radiologen",
+   "Radiologie",
+   "Radiologisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Radio-Onkologie / Strahlentherapie",
+  "variants": [
+   "Radio-Onkologe",
+   "Radio-Onkologen",
+   "Radio-Onkologie",
+   "Radio-Onkologisch",
+   "Strahlentherape",
+   "Strahlentherapen",
+   "Strahlentherapie",
+   "Strahlentherapisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Rechtsmedizin",
+  "variants": [
+   "Rechtsmedizin"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Rheumatologie",
+  "variants": [
+   "Rheumatologe",
+   "Rheumatologen",
+   "Rheumatologie",
+   "Rheumatologisch"
+  ],
+  "corpus_in_context": 146,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Thoraxchirurgie",
+  "variants": [
+   "Thoraxchirurge",
+   "Thoraxchirurgen",
+   "Thoraxchirurgie",
+   "Thoraxchirurgisch"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Tropen- und Reisemedizin",
+  "variants": [
+   "Reisemedizin",
+   "Tropen-"
+  ],
+  "corpus_in_context": 0,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Urologie",
+  "variants": [
+   "Urologe",
+   "Urologen",
+   "Urologie",
+   "Urologisch"
+  ],
+  "corpus_in_context": 5,
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+ },
+ {
+  "canonical": "Universitätsklinik",
+  "variants": [
+   "Universitätszentrum",
+   "Universitätszentren",
+   "Universitätsspital",
+   "Universitätskliniken",
+   "Poliklinik"
+  ],
+  "institution": true,
+  "corpus_in_context": 10,
+  "source": "not a federal title; the SL also restricts to institutions"
+ },
+ {
+  "canonical": "Kantonsspital",
+  "variants": [
+   "Kantonsspitäler"
+  ],
+  "institution": true,
+  "corpus_in_context": 81,
+  "source": "same"
+ },
+ {
+  "canonical": "Weiterbildungsstätte",
+  "variants": [
+   "Weiterbildungsstätte der Kategorie A"
+  ],
+  "institution": true,
+  "corpus_in_context": 17,
+  "source": "same"
+ }
+]

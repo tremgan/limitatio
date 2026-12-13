@@ -92,3 +92,51 @@ def test_paired_bootstrap_sees_a_difference_two_intervals_would_hide():
     res = paired(worse, better, strict=True)
     assert res["recall"]["delta"] > 0.9
     assert res["recall"]["decisive"], "a total improvement must exclude zero"
+
+
+def test_severity_canonicalises_the_eleven_ways_the_sl_writes_nyha():
+    from limitatio_core.vocab import severity
+
+    assert severity("NYHA III und IV") == "NYHA:III-IV"
+    assert severity("NYHA-Klasse III-IV") == "NYHA:III-IV"
+    assert severity("NYHA Class III") == "NYHA:III"
+    assert severity("Stadien III-IV") == severity("Stadium III-IV") == "STADIUM:III-IV"
+    assert severity("ECOG 0-1") == "ECOG:0-1"
+    assert severity("schwere Plaque-Psoriasis") == "SCHWERE:SCHWER"
+
+
+def test_a_value_outside_the_vocabulary_resolves_to_nothing():
+    """The hole this closes: the model returned "any" and "Fachärzte" as
+    condition values, lifted from the field descriptions in the prompt."""
+    from limitatio_core.vocab import severity, specialty
+
+    assert severity("any") is None
+    assert specialty("Fachärzte") == []
+    assert specialty("Institution") == []
+
+
+def test_specialty_keeps_every_title_named():
+    """"Facharzt der Gynäkologie oder Onkologie" is two titles. Returning the
+    longest match alone narrows the rule to something the text does not say."""
+    from limitatio_core.vocab import specialty
+
+    assert specialty("Facharzt der Gynäkologie oder Onkologie") == [
+        "Gynäkologie und Geburtshilfe", "Medizinische Onkologie"
+    ]
+
+
+def test_a_title_inside_another_word_is_not_a_match():
+    """"Neurologen" contains "urologen"."""
+    from limitatio_core.vocab import specialty
+
+    assert specialty("erfahrenen Neurologen") == ["Neurologie"]
+
+
+def test_the_specialty_vocabulary_is_the_federal_list():
+    import json
+    import pathlib
+
+    rows = json.loads((pathlib.Path(__file__).parent.parent / "vocab" / "specialties.json").read_text())
+    federal = [r for r in rows if not r.get("institution")]
+    assert len(federal) == 45, "the SIWF appendix lists 45 titles"
+    assert all(r["source"].startswith("SIWF") for r in federal)

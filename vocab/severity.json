@@ -1,0 +1,25 @@
+{
+  "note": "Scales with their defining bodies, not surface forms. NYHA alone appears in 11 spellings in one publication ('NYHA III und IV', 'NYHA-Klasse II', 'NYHA Class III', 'NYHA II-III'), so a list of observed strings would miss the twelfth. A scale plus a grade covers forms nobody has written yet.",
+  "scales": [
+    {"name": "NYHA", "cue": "NYHA", "grades": ["I", "II", "III", "IV"],
+     "source": "New York Heart Association functional classification",
+     "reviewed": false},
+    {"name": "ECOG", "cue": "ECOG", "grades": ["0", "1", "2", "3", "4", "5"],
+     "source": "ECOG-ACRIN performance status, Oken et al. 1982. Grade 5 is death, so a Limitatio will never cite it, but the scale is 0-5 and truncating it at 4 would be wrong.",
+     "reviewed": false},
+    {"name": "CHILD-PUGH", "cue": "Child[- ]?Pugh", "grades": ["A", "B", "C"],
+     "source": "Child-Turcotte-Pugh score, classes A to C",
+     "reviewed": false},
+    {"name": "STADIUM", "cue": "Stadi(?:um|en)", "grades": ["I", "II", "III", "IV"],
+     "source": "UICC/AJCC tumour stage. The SL writes it in Roman numerals without naming the system.",
+     "reviewed": false},
+    {"name": "KDIGO", "cue": "N18\\.|KDIGO|Niereninsuffizienz Stadium", "grades": ["1", "2", "3", "4", "5"],
+     "source": "KDIGO CKD stages, which the SL cites through ICD-10 codes N18.1 to N18.5",
+     "reviewed": false}
+  ],
+  "words": {
+    "leicht": "LEICHT", "mild": "LEICHT", "geringgradig": "LEICHT",
+    "mittelschwer": "MITTEL", "moderat": "MITTEL", "mässig": "MITTEL",
+    "schwer": "SCHWER", "schwere": "SCHWER", "schwerwiegend": "SCHWER", "hochgradig": "SCHWER"
+  }
+}
