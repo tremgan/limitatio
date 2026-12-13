@@ -1,5 +1,9 @@
 # limitatio
 
+> In Switzerland, a **limitatio** (marked with an **L** in the Federal Office of
+> Public Health's Spezialitätenliste) is a condition or restriction on when
+> basic health insurance (OKP) covers a prescription medication.
+
 Swiss health insurance pays for a drug only when it is used inside the fine
 print attached to its listing, and stepping outside that fine print voids
 coverage completely, even when the prescription is medically sound. This
