@@ -14,6 +14,7 @@ import argparse
 import json
 import pathlib
 import random
+import re
 import statistics
 from collections import Counter, defaultdict
 
@@ -61,8 +62,8 @@ def fields_agree(p: dict, g: dict) -> bool:
     if k == "severity":
         # free text, so "NYHA III und IV" and "NYHA III-IV" are the same claim
         return _loose(p.get("level"), g.get("level"))
-    pa = {x.lower() for x in p.get("any_of") or []}
-    ga = {x.lower() for x in g.get("any_of") or []}
+    pa = {_key(x) for x in p.get("any_of") or []}
+    ga = {_key(x) for x in g.get("any_of") or []}
     return bool(pa & ga) or any(x in y or y in x for x in pa for y in ga)
 
 
@@ -74,10 +75,32 @@ def _rate(c: dict) -> float | None:
     return (c.get("mg") or 0) / (PER_DAYS[per] * (c.get("per_n") or 1)) if per in PER_DAYS else None
 
 
+# German inflects the adjective and the noun for case, so the same claim is
+# written four ways: "multiplem Myelom" in the dative the text uses,
+# "multiples Myelom" in the nominative an annotator tidies to. Neither is
+# wrong and neither contains the other, so exact and substring comparison both
+# scored them as a miss -- four of the annotated conditions. Stripping the
+# ending is crude next to a real lemmatiser, and it is applied to both sides,
+# so an over-stem cancels out.
+#
+# KNOWN HAZARD, and it predates this: containment makes "Hodgkin-Lymphom"
+# match "Non-Hodgkin-Lymphom", which are different diseases. Containment is
+# needed for "Akne" against "Akneformen", so tightening it is a separate
+# change with its own measurement.
+_ENDING = re.compile(r"(?:e[mnrs]|es|er|em|en|e|s|n)$")
+
+
+def _key(s: str) -> str:
+    """Token-wise, ending-stripped. Short words are left alone: an ending is
+    most of a four-letter word."""
+    return " ".join(_ENDING.sub("", w) if len(w) > 5 else w
+                    for w in re.findall(r"\w+", spans.norm(s)))
+
+
 def _loose(a: str | None, b: str | None) -> bool:
-    """Normalised containment: the register differs between an annotator who
-    tidies and a model that copies, and neither is wrong."""
-    x, y = spans.norm(a or ""), spans.norm(b or "")
+    """Containment over stems: the register and the case differ between an
+    annotator who tidies and a model that copies, and neither is wrong."""
+    x, y = _key(a or ""), _key(b or "")
     if not x or not y:
         return x == y
     return x in y or y in x
