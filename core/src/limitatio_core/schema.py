@@ -1,6 +1,6 @@
 """Condition types, the patient case, and the compiled Limitatio container.
 
-Leaf kinds are the ones the real SL texts actually use. Every leaf carries the
+Condition kinds are the ones the real SL texts actually use. Every condition carries the
 verbatim span it was compiled from, which is what spans.py checks.
 """
 
@@ -12,55 +12,60 @@ DosePer = Literal["day", "week", "month", "administration"]
 Outcome = Literal["failed", "intolerant", "either", "no_progression"]
 
 
-class Leaf(BaseModel):
+class Condition(BaseModel):
     span: str  # verbatim substring of the Limitatio text
+    # "Keine vorherige systemische Behandlung", "Ohne Therapie mit
+    # Checkpoint-Inhibitoren". A flag rather than a Not node, because the texts
+    # negate a single clause and never a subtree, and because a recursive node
+    # would put a cyclic $ref in the schema the model is constrained to.
+    negated: bool = False
 
 
-class Diagnosis(Leaf):
+class Diagnosis(Condition):
     kind: Literal["diagnosis"] = "diagnosis"
     any_of: list[str]  # free text concepts, linked downstream
 
 
-class Age(Leaf):
+class Age(Condition):
     kind: Literal["age"] = "age"
     min_years: float | None = None
     max_years: float | None = None
 
 
-class Severity(Leaf):
+class Severity(Condition):
     kind: Literal["severity"] = "severity"
     level: str
 
 
-class LineOfTherapy(Leaf):
+class LineOfTherapy(Condition):
     kind: Literal["line_of_therapy"] = "line_of_therapy"
     min_line: int | None = None
     max_line: int | None = None
 
 
-class PriorTherapy(Leaf):
+class PriorTherapy(Condition):
     kind: Literal["prior_therapy"] = "prior_therapy"
     any_of: list[str]
     outcome: Outcome = "either"
 
 
-class CombinationPartner(Leaf):
+class CombinationPartner(Condition):
     kind: Literal["combination_partner"] = "combination_partner"
     partner: str
 
 
-class PrescriberSpecialty(Leaf):
+class PrescriberSpecialty(Condition):
     kind: Literal["prescriber_specialty"] = "prescriber_specialty"
     any_of: list[str]
     institution: str | None = None
 
 
-class RiskProfile(Leaf):
+class RiskProfile(Condition):
     kind: Literal["risk_profile"] = "risk_profile"
     any_of: list[str]
 
 
-class DoseCeiling(Leaf):
+class DoseCeiling(Condition):
     kind: Literal["dose_ceiling"] = "dose_ceiling"
     mg: float
     per: DosePer = "day"
@@ -76,7 +81,7 @@ class AnyOf(BaseModel):
     of: list["Node"]
 
 
-LeafNode = (
+AnyCondition = (
     Diagnosis
     | Age
     | Severity
@@ -87,19 +92,20 @@ LeafNode = (
     | RiskProfile
     | DoseCeiling
 )
-Node = Annotated[LeafNode | AllOf | AnyOf, Field(discriminator="kind")]
+Node = Annotated[AnyCondition | AllOf | AnyOf, Field(discriminator="kind")]
 
 AllOf.model_rebuild()
 AnyOf.model_rebuild()
 
-# ponytail: no Not node. Negation so far only shows up as PriorTherapy with
-# outcome="no_progression" (Calquence). Add one when a text needs it.
+# ponytail: negation is a flag on the condition, so NOT (A AND B) cannot be
+# expressed. Measured on the 50-block sample: 7 blocks negate, every one of them
+# a single clause. Add a Not node when a text negates a group.
 
 
-def leaves(node) -> list:
-    """Every leaf condition under a node, left to right."""
+def conditions(node) -> list:
+    """Every condition under a node, left to right."""
     if node.kind in ("all_of", "any_of"):
-        return [x for c in node.of for x in leaves(c)]
+        return [x for c in node.of for x in conditions(c)]
     return [node]
 
 

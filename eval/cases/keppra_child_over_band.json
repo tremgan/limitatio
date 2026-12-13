@@ -1,0 +1,16 @@
+{
+  "name": "keppra_child_over_band",
+  "trademark": "Keppra",
+  "indication_code": "",
+  "text_hash": "b93849c5682feebb",
+  "expected": "violated",
+  "note": "Seven-year-old. Above the 4-year ceiling this block is limited to.",
+  "case": {
+    "age_years": 7.0,
+    "diagnosis": [
+      "Epilepsie"
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

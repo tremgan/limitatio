@@ -1,0 +1,23 @@
+{
+  "name": "opdivo_1l_rcc_overdose",
+  "trademark": "Opdivo",
+  "indication_code": "20461.18",
+  "text_hash": "f7e98b2bb6a05626",
+  "expected": "violated",
+  "note": "480 mg against the 240 mg vial the block provides for.",
+  "case": {
+    "age_years": 64,
+    "diagnosis": [
+      "fortgeschrittenes Nierenzellkarzinom"
+    ],
+    "line_of_therapy": 1,
+    "combination_partners": [
+      "Cabozantinib"
+    ],
+    "risk_profile": "intermediär",
+    "planned_dose_mg": 480,
+    "planned_dose_per": "administration"
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

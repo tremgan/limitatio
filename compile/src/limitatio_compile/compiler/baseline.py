@@ -12,7 +12,7 @@ the rules miss.
 
 import re
 
-from proviso.schema import (
+from limitatio_core.schema import (
     Age,
     AllOf,
     CombinationPartner,
@@ -27,7 +27,9 @@ from proviso.schema import (
     RiskProfile,
 )
 
-from . import segment
+from .. import segment
+
+NAME = "baseline"
 
 PER = {
     "täglich": "day",

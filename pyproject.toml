@@ -1,16 +1,18 @@
 # Workspace root. Holds no package of its own: the two distributions are
 # serve/ and compile/, built and containerised independently.
 [tool.uv.workspace]
-members = ["serve", "compile"]
+members = ["core", "serve", "compile"]
 
 [tool.uv.sources]
-proviso = { workspace = true }
-proviso-compile = { workspace = true }
+limitatio-core = { workspace = true }
+limitatio = { workspace = true }
+limitatio-compile = { workspace = true }
 
 [dependency-groups]
 dev = [
-  "proviso",
-  "proviso-compile",
+  "limitatio-core",
+  "limitatio",
+  "limitatio-compile",
   "pytest>=8.3",
   "ruff>=0.8",
   "httpx2",

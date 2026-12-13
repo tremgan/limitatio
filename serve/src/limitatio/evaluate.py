@@ -10,7 +10,7 @@ clock once a request is complete, so the missing facts are the product.
 
 from typing import Any
 
-from .schema import Case, Node, leaves
+from limitatio_core.schema import Case, Node, conditions
 
 Verdict = bool | None
 Trace = list[tuple[Any, Verdict]]
@@ -29,6 +29,33 @@ def _contains(recorded: list[str], concepts: list[str]) -> bool:
     rec = [r.lower() for r in recorded]
     con = [c.lower() for c in concepts]
     return any(c in r or r in c for c in con for r in rec)
+
+
+# Kinds whose case field is a list of free-text concepts. A miss against one of
+# these is not evidence of absence: the list may be incomplete, and _contains is
+# lexical, so "Pembrolizumab" does not match "Checkpoint-Inhibitoren".
+LIST_CONCEPT = {"diagnosis", "prior_therapy", "combination_partner"}
+LIST_FIELD = {
+    "diagnosis": "diagnosis",
+    "prior_therapy": "prior_therapies",
+    "combination_partner": "combination_partners",
+}
+
+
+def _certainly_absent(node: Any, case: Case) -> bool:
+    """Whether a False verdict means the thing is really not there.
+
+    For a scalar the comparison settles it. For a list of concepts only an
+    explicitly empty list does, because a non-empty one may simply name the drug
+    by a term the lexical match cannot connect to the Limitatio's class name.
+
+    ponytail: this is the conservative half of concept linking. The real fix is
+    the ATC tree from pull.fetch_filters(), which turns "Checkpoint-Inhibitoren"
+    into L01FF and makes membership a prefix test.
+    """
+    if node.kind not in LIST_CONCEPT:
+        return True
+    return getattr(case, LIST_FIELD[node.kind]) == []
 
 
 def _leaf(node: Any, case: Case) -> Verdict:
@@ -74,7 +101,7 @@ def _leaf(node: Any, case: Case) -> Verdict:
         if case.planned_dose_per is not None and case.planned_dose_per != node.per:
             return None  # ponytail: no unit conversion; per-period mismatch is unknown
         return case.planned_dose_mg <= node.mg
-    raise ValueError(f"unknown leaf kind {k!r}")
+    raise ValueError(f"unknown condition kind {k!r}")
 
 
 def evaluate(node: Node, case: Case, trace: Trace | None = None) -> Verdict:
@@ -87,6 +114,11 @@ def evaluate(node: Node, case: Case, trace: Trace | None = None) -> Verdict:
             v = True if True in kids else (None if None in kids else False)
     else:
         v = _leaf(node, case)
+        if node.negated and v is not None:
+            # Kleene: not-unknown is unknown. And a lexical miss is not proof of
+            # absence, so under negation it becomes unknown too, which puts the
+            # clause in `missing` rather than silently passing.
+            v = not v if (v is True or _certainly_absent(node, case)) else None
     trace.append((node, v))
     return v
 
@@ -95,9 +127,9 @@ def report(node: Node, case: Case) -> dict:
     """Verdict plus the two lists a physician actually needs."""
     trace: Trace = []
     verdict = evaluate(node, case, trace)
-    leaf_ids = {id(x) for x in leaves(node)}
+    condition_ids = {id(x) for x in conditions(node)}
     return {
         "verdict": {True: "satisfied", False: "violated", None: "unknown"}[verdict],
-        "violated": [n.span for n, v in trace if v is False and id(n) in leaf_ids],
-        "missing": [n.span for n, v in trace if v is None and id(n) in leaf_ids],
+        "violated": [n.span for n, v in trace if v is False and id(n) in condition_ids],
+        "missing": [n.span for n, v in trace if v is None and id(n) in condition_ids],
     }

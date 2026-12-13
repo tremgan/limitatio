@@ -1,5 +1,6 @@
-from proviso.schema import Age, AllOf
-from proviso_compile import baseline, segment, spans
+from limitatio_compile import segment, spans
+from limitatio_compile.compiler import baseline
+from limitatio_core.schema import Age, AllOf
 
 
 def test_raw_less_than_is_not_stripped_as_a_tag():

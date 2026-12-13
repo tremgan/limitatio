@@ -1,5 +1,5 @@
 [project]
-name = "proviso"
+name = "limitatio"
 version = "0.1.0"
 description = "Evaluates a patient case against compiled Swiss reimbursement conditions"
 readme = "README.md"
@@ -14,14 +14,14 @@ classifiers = [
 ]
 # Deliberately small. No model, no torch, no HTTP client. This is what ships to
 # the machine that holds patient data.
-dependencies = ["pydantic>=2.9", "fastapi>=0.115", "uvicorn>=0.32"]
+dependencies = ["limitatio-core", "fastapi>=0.115", "uvicorn>=0.32"]
 
 [project.urls]
-Repository = "https://github.com/tremgan/proviso"
+Repository = "https://github.com/tremgan/limitatio"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/proviso"]
+packages = ["src/limitatio"]

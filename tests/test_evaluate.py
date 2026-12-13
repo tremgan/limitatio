@@ -1,9 +1,9 @@
 """Kleene semantics, then the property test over the live corpus."""
 
 
-from proviso import synth
-from proviso.evaluate import evaluate, report
-from proviso.schema import Age, AllOf, AnyOf, Case, CombinationPartner, DoseCeiling
+from limitatio import synth
+from limitatio.evaluate import evaluate, report
+from limitatio_core.schema import Age, AllOf, AnyOf, Case, CombinationPartner, DoseCeiling
 
 A = Age(span="Erwachsenen", min_years=18)
 C = CombinationPartner(span="in Kombination mit Nivolumab", partner="Nivolumab")
@@ -45,7 +45,7 @@ def test_report_lists_violated_and_missing():
 
 def test_property_ablate_and_violate_every_leaf(compiled):
     """For every predicate the baseline compiles off the real corpus:
-    satisfying -> True, drop one leaf's field -> None, contradict it -> False.
+    satisfying -> True, drop one condition's field -> None, contradict it -> False.
 
     This is what catches a dropped or mis-wired clause. It tests the evaluator,
     not the compiler: see the note in synth.py.
@@ -66,12 +66,63 @@ def test_property_ablate_and_violate_every_leaf(compiled):
 def test_prior_therapy_matches_in_both_directions():
     """The Limitatio phrase is often longer than what a case records, and
     sometimes shorter. Found by running the Cabometyx example by hand."""
-    from proviso.schema import PriorTherapy, PriorTherapyRecord
+    from limitatio_core.schema import PriorTherapy, PriorTherapyRecord
 
-    leaf = PriorTherapy(
+    cond = PriorTherapy(
         span="nach vorangegangener zielgerichteter Therapie gegen VEGF",
         any_of=["zielgerichteter Therapie gegen VEGF (vaskularer endothelialer Wachstumsfaktor)"],
     )
     terse = Case(prior_therapies=[PriorTherapyRecord(name="zielgerichteter Therapie gegen VEGF")])
-    assert evaluate(leaf, terse) is True
-    assert evaluate(leaf, Case(prior_therapies=[PriorTherapyRecord(name="Sunitinib")])) is False
+    assert evaluate(cond, terse) is True
+    assert evaluate(cond, Case(prior_therapies=[PriorTherapyRecord(name="Sunitinib")])) is False
+
+
+def test_a_negated_condition_inverts_but_keeps_unknown_unknown():
+    """Kleene: not-true is false, not-false is true, not-unknown is unknown.
+
+    The third case is the one that matters. "Keine vorherige Behandlung mit X"
+    against a request that never mentions prior therapies must report as a
+    missing fact, not pass by default.
+    """
+    from limitatio_core.schema import PriorTherapy, PriorTherapyRecord
+
+    forbidden = PriorTherapy(
+        span="Keine vorherige systemische Behandlung", any_of=["Osimertinib"], negated=True
+    )
+    had_it = Case(prior_therapies=[PriorTherapyRecord(name="Osimertinib")])
+    had_none = Case(prior_therapies=[])
+
+    assert evaluate(forbidden, had_it) is False
+    assert evaluate(forbidden, had_none) is True
+    assert evaluate(forbidden, Case()) is None
+    assert report(forbidden, Case())["missing"] == ["Keine vorherige systemische Behandlung"]
+    assert report(forbidden, had_it)["verdict"] == "violated"
+
+
+def test_a_negated_concept_cannot_be_satisfied_by_a_lexical_miss():
+    """The dangerous direction. "Ohne Therapie mit Checkpoint-Inhibitoren" against
+    a case naming pembrolizumab must not read as satisfied just because the two
+    strings share no characters. Only an explicitly empty list proves absence."""
+    from limitatio_core.schema import PriorTherapy, PriorTherapyRecord
+
+    forbidden = PriorTherapy(
+        span="Ohne Therapie mit Checkpoint-Inhibitoren",
+        any_of=["Checkpoint-Inhibitoren"],
+        negated=True,
+    )
+    unresolvable = Case(prior_therapies=[PriorTherapyRecord(name="Pembrolizumab")])
+
+    assert evaluate(forbidden, unresolvable) is None
+    assert report(forbidden, unresolvable)["missing"] == [forbidden.span]
+    assert evaluate(forbidden, Case(prior_therapies=[])) is True
+    assert evaluate(forbidden, Case(prior_therapies=[PriorTherapyRecord(name="Checkpoint-Inhibitoren")])) is False
+
+
+def test_a_negated_scalar_still_decides_because_the_comparison_settles_it():
+    """No concept linking is involved in a number, so negation stays two-valued."""
+    from limitatio_core.schema import Age
+
+    too_old = Age(span="nicht über 75 Jahren", min_years=75, negated=True)
+    assert evaluate(too_old, Case(age_years=80)) is False
+    assert evaluate(too_old, Case(age_years=60)) is True
+    assert evaluate(too_old, Case()) is None

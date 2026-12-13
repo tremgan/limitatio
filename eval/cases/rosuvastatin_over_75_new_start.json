@@ -1,0 +1,17 @@
+{
+  "name": "rosuvastatin_over_75_new_start",
+  "trademark": "Rosuvastatin axapharm",
+  "indication_code": "",
+  "text_hash": "c5a9c517b383de20",
+  "expected": "violated",
+  "note": "82 years old. The 18-to-75 band does not cover a new start at that age unless the secondary-prevention clause applies, which this case denies.",
+  "case": {
+    "age_years": 82,
+    "diagnosis": [
+      "Primärprävention"
+    ],
+    "risk_profile": "niedrig"
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

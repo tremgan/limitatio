@@ -1,0 +1,21 @@
+{
+  "name": "opdivo_1l_rcc_no_partner",
+  "trademark": "Opdivo",
+  "indication_code": "20461.18",
+  "text_hash": "f7e98b2bb6a05626",
+  "expected": "violated",
+  "note": "Monotherapy. The block reimburses OPDIVO only in combination with cabozantinib, so an explicitly empty partner list violates it.",
+  "case": {
+    "age_years": 64,
+    "diagnosis": [
+      "fortgeschrittenes Nierenzellkarzinom"
+    ],
+    "line_of_therapy": 1,
+    "combination_partners": [],
+    "risk_profile": "intermediär",
+    "planned_dose_mg": 240,
+    "planned_dose_per": "administration"
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

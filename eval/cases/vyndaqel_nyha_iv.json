@@ -1,0 +1,20 @@
+{
+  "name": "vyndaqel_nyha_iv",
+  "trademark": "Vyndaqel",
+  "indication_code": "21057.01",
+  "text_hash": "77a3d7a0dc204ff7",
+  "expected": "violated",
+  "note": "NYHA IV against a block limited to NYHA I to II.",
+  "case": {
+    "age_years": 71,
+    "diagnosis": [
+      "ATTR-CM"
+    ],
+    "severity": "NYHA IV",
+    "planned_dose_mg": 61,
+    "planned_dose_per": "day",
+    "prescriber_specialty": "Kardiologie"
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

@@ -1,0 +1,142 @@
+"""Apertus compiler: the same seam as the baseline, with a model behind it.
+
+Runs offline in the compile image, never at request time. One guided-decoding
+call per condition-routed segment, constrained to the condition schema, so the model
+cannot name a condition kind that does not exist and cannot emit malformed
+JSON. Apertus is the choice because the weights, the training data and the
+licence are all nameable, which is what makes a compiled predicate defensible,
+and because the texts are German and French.
+
+Spans are not checked here. `build.compile_all` runs `spans.verify` and drops
+the whole predicate when a span is not verbatim in the source, which is the
+quality signal the rejection count reports. Repairing it here would hide that.
+"""
+
+import functools
+import os
+from typing import Annotated
+
+from limitatio_core.schema import AllOf, AnyCondition, Limitatio
+from pydantic import BaseModel, Field, ValidationError
+
+from .. import segment
+from . import baseline
+
+MODEL = os.environ.get("LIMITATIO_MODEL", "swiss-ai/Apertus-8B-Instruct-2509")
+NAME = f"llm:{MODEL}"
+
+
+class Extracted(BaseModel):
+    """What the model is allowed to say about one segment.
+
+    Conditions only. The full `Node` is recursive through `all_of`, which makes a
+    cyclic `$ref` that xgrammar cannot compile, and a flat conjunction is both
+    what the texts need and what the baseline already produces.
+    """
+
+    # ponytail: no any_of, so a real disjunction in the prose compiles as a
+    # conjunction and over-constrains. Add AnyOf here when gold shows one.
+    conditions: list[Annotated[AnyCondition, Field(discriminator="kind")]] = []
+
+
+SCHEMA = Extracted.model_json_schema()
+
+SYSTEM = """You extract coverage conditions from one sentence of the Swiss \
+Spezialitätenliste (German or French) and return JSON.
+
+The condition kinds, and the only thing each may mean:
+- diagnosis: the disease the drug is reimbursed for.
+- age: "Erwachsenen" is min_years 18; "Kindern ab N Jahren" is min_years N.
+- severity: a stated disease stage or grade.
+- line_of_therapy: "Erstlinien..." is min_line 1 and max_line 1; "ab zweiter \
+Therapielinie" or "2L+" is min_line 2 with no max.
+- prior_therapy: a treatment required before this one. outcome "failed" for \
+Versagen or Progression, "intolerant" for Unverträglichkeit, "either" if unsaid.
+- combination_partner: a drug this one must be given with.
+- prescriber_specialty: the Fachärzte or institution allowed to prescribe.
+- risk_profile: a named risk stratum.
+- dose_ceiling: a maximum dose in mg, with its period.
+
+Rules:
+1. Every condition carries "span": the exact characters it came from, copied \
+from the input. Do not normalise, translate, shorten or re-case them.
+2. Return {"conditions": []} when the sentence states no condition a patient \
+can meet. Headings, indication titles, markers like "(mit Preismodell)" and \
+price or reporting mechanics all return the empty list. This is the common answer.
+3. Extract only what is written. Nothing implied, nothing from medical knowledge.
+4. Set "negated": true when the sentence forbids the condition rather than \
+requiring it: "Keine vorherige systemische Behandlung", "Ohne Therapie mit \
+Checkpoint-Inhibitoren", "Es hat keine vorangehende Behandlung mit \
+PARP-Inhibitoren stattgefunden". The condition itself is written normally; the \
+flag carries the "not".
+
+Example input:
+In Kombination mit Nivolumab für die Erstlinienbehandlung des fortgeschrittenen \
+Nierenzellkarzinoms bei Erwachsenen mit intermediärem/ungünstigem Risikoprofil. \
+Die maximale Dosierung von CABOMETYX beträgt 40 mg täglich.
+
+Example output:
+{"conditions": [
+{"kind": "combination_partner", "span": "In Kombination mit Nivolumab", "partner": "Nivolumab"},
+{"kind": "line_of_therapy", "span": "Erstlinienbehandlung", "min_line": 1, "max_line": 1},
+{"kind": "age", "span": "Erwachsenen", "min_years": 18},
+{"kind": "risk_profile", "span": "intermediärem/ungünstigem Risikoprofil", "any_of": ["intermediär", "ungünstig"]},
+{"kind": "dose_ceiling", "span": "maximale Dosierung von CABOMETYX beträgt 40 mg täglich", "mg": 40, "per": "day"}
+]}"""
+
+
+@functools.cache
+def _engine():
+    from vllm import LLM
+
+    return LLM(model=MODEL, seed=0, max_model_len=4096)
+
+
+@functools.cache
+def _params():
+    # The constraint is applied to the logits by xgrammar, so it does not depend
+    # on Apertus having been trained for tool use. `guided_json` is the
+    # deprecated spelling of this.
+    from vllm import SamplingParams
+    from vllm.sampling_params import StructuredOutputsParams
+
+    return SamplingParams(
+        temperature=0,
+        seed=0,
+        max_tokens=512,
+        structured_outputs=StructuredOutputsParams(json=SCHEMA),
+    )
+
+
+def _conditions(raw: str) -> list:
+    """One model answer to conditions. Empty on a truncated generation,
+    which is the one way guided decoding still yields unparseable text."""
+    try:
+        return Extracted.model_validate_json(raw).conditions
+    except ValidationError:
+        return []
+
+
+def _entry(segs: list[str]):
+    if not segs:
+        return None
+    convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in segs]
+    outs = _engine().chat(convs, _params())
+    out = [c for o in outs for c in _conditions(o.outputs[0].text)]
+    return AllOf(of=out) if out else None
+
+
+def compile_block(block: dict) -> Limitatio:
+    """The model replaces `entry` and nothing else.
+
+    The text, the codes and the three non-predicate buckets are all routed by
+    regex, so the baseline builds the shell and no model goes near the payment
+    or cross-reference prose.
+    """
+    # ponytail: one generate call per block, so the batch is the ~3 condition
+    # segments of that block and the GPU idles between blocks. Upgrade path is a
+    # compile_blocks(blocks) that flattens every segment of the corpus into one
+    # call, which needs build.compile_all to hand over all blocks at once.
+    lim = baseline.compile_block(block)
+    segs = segment.split_routed(block.get("description") or "").get("condition", [])
+    return lim.model_copy(update={"entry": _entry(segs)})

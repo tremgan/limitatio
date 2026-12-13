@@ -14,12 +14,12 @@ import pathlib
 import time
 import urllib.request
 
-from proviso.store import data_dir
+from limitatio_core.paths import data_dir
 
 API = "https://epl.bag.admin.ch/api/sl/public/medicinal-products"
 FILTERS = f"{API}/filters"
 # urllib's default User-Agent is refused by the gateway.
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; proviso)", "Accept": "application/json"}
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; limitatio)", "Accept": "application/json"}
 PAGE_SIZE = 100
 
 
@@ -68,7 +68,7 @@ def load(path: pathlib.Path) -> list[dict]:
 def latest(outdir: pathlib.Path) -> pathlib.Path:
     files = sorted(outdir.glob("sl-*.json.gz"))
     if not files:
-        raise FileNotFoundError(f"no snapshot in {outdir}; run `python -m proviso.pull`")
+        raise FileNotFoundError(f"no snapshot in {outdir}; run `python -m limitatio.pull`")
     return files[-1]
 
 

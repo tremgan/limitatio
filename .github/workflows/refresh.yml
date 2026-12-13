@@ -16,17 +16,17 @@ jobs:
       - uses: astral-sh/setup-uv@v4
       - run: uv sync
       - name: Pull the current Spezialitaetenliste
-        run: uv run proviso-pull
+        run: uv run limitatio-pull
       - name: Land bronze and silver, then export
-        # PROVISO_LAKE points at ADLS in a configured environment; without it
+        # LIMITATIO_LAKE points at ADLS in a configured environment; without it
         # the tables are written locally and this run only reports.
         env:
-          PROVISO_LAKE: ${{ vars.PROVISO_LAKE }}
+          LIMITATIO_LAKE: ${{ vars.LIMITATIO_LAKE }}
           AZURE_STORAGE_ACCOUNT_NAME: ${{ vars.AZURE_STORAGE_ACCOUNT_NAME }}
           AZURE_STORAGE_ACCOUNT_KEY: ${{ secrets.AZURE_STORAGE_ACCOUNT_KEY }}
-        run: uv run proviso-build
+        run: uv run limitatio-build
       - name: Score
-        run: uv run python eval/run.py
+        run: uv run limitatio-eval
       - name: Report what changed
         if: always()
         run: cat EVAL.md >> "$GITHUB_STEP_SUMMARY"

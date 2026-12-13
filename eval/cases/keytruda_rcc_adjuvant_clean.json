@@ -1,0 +1,20 @@
+{
+  "name": "keytruda_rcc_adjuvant_clean",
+  "trademark": "Keytruda",
+  "indication_code": "22159.25",
+  "text_hash": "755a55f52ca0e714",
+  "expected": "satisfied",
+  "note": "Adjuvant RCC, high recurrence risk, no systemic cancer therapy in the last 12 months stated explicitly as none, 395 mg per administration.",
+  "case": {
+    "age_years": 58,
+    "diagnosis": [
+      "klarzelliges Nierenzellkarzinom"
+    ],
+    "risk_profile": "hoch",
+    "prior_therapies": [],
+    "planned_dose_mg": 395,
+    "planned_dose_per": "administration"
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

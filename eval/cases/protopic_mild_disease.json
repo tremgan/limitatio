@@ -1,0 +1,22 @@
+{
+  "name": "protopic_mild_disease",
+  "trademark": "Protopic",
+  "indication_code": "",
+  "text_hash": "1dc6d4321ce19302",
+  "expected": "violated",
+  "note": "Mild atopic dermatitis against a block limited to moderate-to-severe.",
+  "case": {
+    "diagnosis": [
+      "atopische Dermatitis"
+    ],
+    "severity": "leicht",
+    "prior_therapies": [
+      {
+        "name": "herkömmliche Behandlung",
+        "outcome": "failed"
+      }
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

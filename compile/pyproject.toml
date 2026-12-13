@@ -1,15 +1,16 @@
 [project]
-name = "proviso-compile"
+name = "limitatio-compile"
 version = "0.1.0"
-description = "Compiles Swiss Spezialitaetenliste Limitatio prose into proviso predicates"
+description = "Compiles Swiss Spezialitaetenliste Limitatio prose into limitatio predicates"
 requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "Remi Tregan" }]
 
-# Shares only the schema and the store's path helpers with the serving package.
+# The serving distribution is deliberately absent: the two halves share the
+# core and nothing else, so this image cannot import the API even by accident.
 dependencies = [
     "deltalake>=0.22",
-    "proviso",
+    "limitatio-core",
     "pyarrow>=17",
 ]
 
@@ -19,12 +20,13 @@ dependencies = [
 model = ["vllm>=0.11"]
 
 [project.scripts]
-proviso-pull = "proviso_compile.pull:main"
-proviso-build = "proviso_compile.build:main"
+limitatio-pull = "limitatio_compile.pull:main"
+limitatio-build = "limitatio_compile.build:main"
+limitatio-eval = "limitatio_compile.compiler.eval:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/proviso_compile"]
+packages = ["src/limitatio_compile"]

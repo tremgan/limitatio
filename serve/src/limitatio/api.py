@@ -3,13 +3,13 @@ so request time is pure predicate evaluation.
 """
 
 from fastapi import FastAPI, HTTPException
+from limitatio_core.schema import Case
 from pydantic import BaseModel
 
 from . import store
 from .evaluate import report
-from .schema import Case
 
-app = FastAPI(title="proviso", description=__doc__)
+app = FastAPI(title="limitatio", description=__doc__)
 
 
 class CheckRequest(BaseModel):

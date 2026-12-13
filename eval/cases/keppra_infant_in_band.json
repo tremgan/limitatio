@@ -1,0 +1,16 @@
+{
+  "name": "keppra_infant_in_band",
+  "trademark": "Keppra",
+  "indication_code": "",
+  "text_hash": "b93849c5682feebb",
+  "expected": "satisfied",
+  "note": "Two-year-old with epilepsy: inside the 1 month to 4 years band.",
+  "case": {
+    "age_years": 2.0,
+    "diagnosis": [
+      "Epilepsie"
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

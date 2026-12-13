@@ -1,0 +1,25 @@
+{
+  "name": "bendamustin_first_line_ok",
+  "trademark": "Bendamustin Accord",
+  "indication_code": "",
+  "text_hash": "cb4dfee263a01438",
+  "expected": "satisfied",
+  "note": "First-line follicular NHL with rituximab.",
+  "case": {
+    "diagnosis": [
+      "follikuläres Non-Hodgkin-Lymphom"
+    ],
+    "line_of_therapy": 1,
+    "combination_partners": [
+      "Rituximab"
+    ],
+    "prior_therapies": [
+      {
+        "name": "Rituximab",
+        "outcome": "failed"
+      }
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}
