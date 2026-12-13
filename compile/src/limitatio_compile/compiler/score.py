@@ -24,7 +24,7 @@ from pydantic import TypeAdapter
 from .. import spans
 
 NODE = TypeAdapter(Node)
-GOLD = pathlib.Path("eval/gold.jsonl")
+GOLD = pathlib.Path("eval/gold.json")
 CASES = pathlib.Path("eval/cases")
 
 
@@ -124,6 +124,15 @@ def bootstrap(per_block: list[tuple[int, int, int]], n: int = 10000, seed: int =
             "recall_hi": hi_r, "f1_lo": lo_f, "f1_hi": hi_f}
 
 
+def flat(preds: list[dict]) -> list[dict]:
+    """A disjunction scored by its members. Whether grouping them was right is
+    what the case verdicts answer, not the per-condition counts."""
+    out = []
+    for c in preds:
+        out.extend(c["of"]) if c.get("kind") == "any_of" else out.append(c)
+    return out
+
+
 def conditions(pairs: list[tuple[list, list]], strict: bool) -> dict:
     kind = defaultdict(lambda: [0, 0, 0])
     per_block = []
@@ -196,13 +205,13 @@ def main() -> None:
     a = ap.parse_args()
 
     blob = json.loads(a.preds.read_text())
-    gold = {r["text_hash"]: r for r in (json.loads(x) for x in a.gold.read_text().splitlines())}
+    gold = {r["text_hash"]: r for r in json.loads(a.gold.read_text())}
     pairs, by_hash = [], {}
     for row in blob["rows"]:
         g = gold.get(row["text_hash"])
         if g is None:
             continue
-        pairs.append((row["pred"], g["conditions"]))
+        pairs.append((flat(row["pred"]), g["conditions"]))
         by_hash[row["text_hash"]] = row["pred"]
 
     det = conditions(pairs, strict=False)

@@ -15,9 +15,9 @@ quality signal the rejection count reports. Repairing it here would hide that.
 import functools
 import os
 import pathlib
-from typing import Annotated
+from typing import Annotated, Literal
 
-from limitatio_core.schema import AllOf, AnyCondition, Limitatio
+from limitatio_core.schema import AllOf, AnyCondition, AnyOf, Limitatio
 from pydantic import BaseModel, Field, ValidationError
 
 from .. import segment
@@ -39,17 +39,29 @@ QUANT = os.environ.get("LIMITATIO_QUANT") or None
 NAME = f"llm:{MODEL}" + (f"+{QUANT}" if QUANT else "")
 
 
+Leaf = Annotated[AnyCondition, Field(discriminator="kind")]
+
+
+class Group(BaseModel):
+    """"Einer oder mehrere der folgenden" -- a disjunction the patient satisfies
+    by meeting any one member."""
+
+    kind: Literal["any_of"] = "any_of"
+    of: list[Leaf]
+
+
 class Extracted(BaseModel):
     """What the model is allowed to say about one segment.
 
-    Conditions only. The full `Node` is recursive through `all_of`, which makes a
-    cyclic `$ref` that xgrammar cannot compile, and a flat conjunction is both
-    what the texts need and what the baseline already produces.
+    One level of nesting, not the full `Node`: a group holds conditions and
+    never another group. That keeps the schema acyclic, which is what xgrammar
+    needs, while letting "one or more of the following" stay a disjunction
+    instead of flattening into a conjunction that demands all of them at once.
     """
 
-    # ponytail: no any_of, so a real disjunction in the prose compiles as a
-    # conjunction and over-constrains. Add AnyOf here when gold shows one.
-    conditions: list[Annotated[AnyCondition, Field(discriminator="kind")]] = []
+    # ponytail: a group cannot hold a group, so a disjunction of conjunctions
+    # still flattens. None seen in the sample; revisit if gold shows one.
+    conditions: list[Leaf | Group] = []
 
 
 SCHEMA = Extracted.model_json_schema()
@@ -80,13 +92,18 @@ establish it are lab_value.
 Rules:
 1. Every condition carries "span": the exact characters it came from, copied \
 from the input. Do not normalise, translate, shorten or re-case them.
-2. One condition per distinct claim. Do not restate a claim you have already \
+2. When the sentence says one of several alternatives is enough -- "einer oder \
+mehrere der folgenden", "oder", "entweder" -- return them inside one group: \
+{"kind": "any_of", "of": [ ...conditions... ]}. Listing them separately means \
+the patient must meet all of them at once, which is the opposite of what the \
+text says. A group holds conditions, never another group.
+3. One condition per distinct claim. Do not restate a claim you have already \
 made in this sentence, and give the disease one diagnosis, not one per criterion.
-3. Return {"conditions": []} when the sentence states no condition a patient \
+4. Return {"conditions": []} when the sentence states no condition a patient \
 can meet. Headings, indication titles, markers like "(mit Preismodell)" and \
 price or reporting mechanics all return the empty list. This is the common answer.
-4. Extract only what is written. Nothing implied, nothing from medical knowledge.
-5. Set "negated": true when the sentence forbids the condition rather than \
+5. Extract only what is written. Nothing implied, nothing from medical knowledge.
+6. Set "negated": true when the sentence forbids the condition rather than \
 requiring it: "Keine vorherige systemische Behandlung", "Ohne Therapie mit \
 Checkpoint-Inhibitoren", "Es hat keine vorangehende Behandlung mit \
 PARP-Inhibitoren stattgefunden". The condition itself is written normally; the \
@@ -148,7 +165,8 @@ def _entry(segs: list[str]):
         return None
     convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in segs]
     outs = _engine().chat(convs, _params())
-    out = dedupe([c for o in outs for c in _conditions(o.outputs[0].text)])
+    items = dedupe([c for o in outs for c in _conditions(o.outputs[0].text)])
+    out = [AnyOf(of=x.of) if isinstance(x, Group) else x for x in items]
     return AllOf(of=out) if out else None
 
 
