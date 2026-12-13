@@ -12,7 +12,7 @@ import hashlib
 import json
 import pathlib
 
-from . import baseline, dedupe, llm
+from . import baseline, dedupe, llm, negate, split_partners
 
 GOLD = pathlib.Path("eval/gold.json")
 
@@ -37,7 +37,7 @@ def predict(rows: list[dict], compiler: str) -> list[dict]:
             entry = llm._entry(segs)
             conds = entry.of if entry else []
         else:
-            conds = dedupe([c for s in segs for c in baseline._conditions(s)])
+            conds = dedupe(negate(split_partners([c for s in segs for c in baseline._conditions(s)])))
         out.append({"text_hash": r["text_hash"], "trademark": r["trademark"],
                     "indication_code": r["indication_code"], "pred": _dump(conds)})
     return out
