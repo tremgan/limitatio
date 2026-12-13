@@ -18,8 +18,7 @@ jobs:
       - name: Pull the current Spezialitaetenliste
         run: uv run limitatio-pull
       - name: Land bronze and silver, then export
-        # LIMITATIO_LAKE points at ADLS in a configured environment; without it
-        # the tables are written locally and this run only reports.
+        # Bronze and silver land in ADLS: abfss://lake@<account>.dfs.core.windows.net
         env:
           LIMITATIO_LAKE: ${{ vars.LIMITATIO_LAKE }}
           AZURE_STORAGE_ACCOUNT_NAME: ${{ vars.AZURE_STORAGE_ACCOUNT_NAME }}
@@ -27,6 +26,23 @@ jobs:
         run: uv run limitatio-build
       - name: Score
         run: uv run limitatio-eval
+      # The artifact the serving image ships, beside the Delta tables it was
+      # derived from. Published here because this is where it changes; the
+      # deploy job only consumes it.
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+      - name: Export to the lake
+        env:
+          STORAGE: limitatiolakedf746d
+        run: |
+          MONTH=$(ls data/predicates-*.json.gz | tail -1 | sed 's/.*predicates-\(.*\)\.json\.gz/\1/')
+          for name in "predicates-$MONTH.json.gz" "predicates-current.json.gz"; do
+            az storage blob upload --account-name "$STORAGE" --auth-mode login \
+              -c artifacts -n "$name" -f data/predicates-$MONTH.json.gz \
+              --overwrite --only-show-errors
+          done
+
       - name: Report what changed
         if: always()
         run: cat EVAL.md >> "$GITHUB_STEP_SUMMARY"
