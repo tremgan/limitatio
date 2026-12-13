@@ -29,6 +29,30 @@ PAYMENT = re.compile(
 COST_APPROVAL = re.compile(r"bedarf der Kostengutsprache|Kostengutsprache durch den", re.IGNORECASE)
 TRANSMIT = re.compile(r"Code ist an den Krankenversicherer zu (?:ü|ue)bermitteln[:\s]*([\d.]+)", re.IGNORECASE)
 CROSS_REF = re.compile(r"dessen Limitation|in dessen Limitierung|Kombinationspartner", re.IGNORECASE)
+# Duties attached to the request or to the registry, never criteria a patient
+# meets. Two blocks of the annotated sample, Soliris and Vyndaqel, supplied 60
+# of 99 excess conditions in the first Apertus run, almost all from prose like
+# this reaching a model that then dutifully extracted it.
+DUTY = re.compile(
+    r"dokumentiert werden|zu dokumentieren|in einem Register|[-\w]*Register\b|"
+    r"zu erfassen|erfasst werden|erfasst und berichtet|verschickt regelmässig|"
+    r"Expertenbeirat|Referenzzentren|anonymisierte Patientendaten|"
+    r"Kontaktadresse|ist verpflichtet|zu melden\b",
+    re.IGNORECASE,
+)
+
+# A heading that turns everything after it into post-approval prose. Routing is
+# per segment and cannot see context, but these sections run to the end of the
+# block in every text checked, so the route sticks. It is what separates
+# Vyndaqel's "- NT-pro BNP >= 600pg/ml", an entry criterion, from its
+# "- substanzieller klinischer Verschlechterung", a stopping rule, when the two
+# are identical in form and differ only in what they sit under.
+SECTION_OBLIGATION = re.compile(
+    r"^\s*(Therapiefortsetzung|Therapiefortf(?:ü|ue)hrung|Therapieabbruch|"
+    r"Abbruchkriterien|Verlaufskontrolle)\b",
+    re.IGNORECASE,
+)
+
 OBLIGATION = re.compile(
     r"bis zur Progression|abzubrechen|ist die Behandlung|beschr(?:ä|ae)nkt|"
     r"Therapieabbruch|nicht l(?:ä|ae)nger als",
@@ -62,15 +86,21 @@ def route(seg: str) -> Route:
         return "cost_approval"
     if CROSS_REF.search(seg):
         return "cross_ref"
-    if OBLIGATION.search(seg):
+    if OBLIGATION.search(seg) or DUTY.search(seg):
         return "obligation"
     return "condition"
 
 
 def split_routed(html: str) -> dict[Route, list[str]]:
     out: dict[Route, list[str]] = {}
+    sticky = False
     for s in segments(html):
-        out.setdefault(route(s), []).append(s)
+        if SECTION_OBLIGATION.match(s):
+            sticky = True
+        r = route(s)
+        if sticky and r == "condition":
+            r = "obligation"
+        out.setdefault(r, []).append(s)
     return out
 
 
