@@ -21,6 +21,31 @@ def verify(node: Node, text: str) -> list[str]:
     return [cond.span for cond in conditions(node) if norm(cond.span) not in hay]
 
 
+# Kinds whose value is quoted from the text rather than inferred from it. "40 mg"
+# is read off the page; "Erwachsenen" yields 18 and "Erstlinienbehandlung" yields
+# 1, neither of which appears in its span, so those must not be checked here.
+QUOTED = {"dose_ceiling": "mg", "lab_value": "value"}
+
+
+def unsupported(node: Node, _text: str = "") -> list[str]:
+    """Conditions whose span does not contain the number they claim to have read.
+
+    Needs no labels. It catches a span like "Die Dosierung" carrying mg=61: the
+    span verifies as verbatim, so `verify` passes, and the value is still
+    invented.
+    """
+    bad = []
+    for cond in conditions(node):
+        field = QUOTED.get(cond.kind)
+        if field is None:
+            continue
+        value = getattr(cond, field)
+        digits = re.sub(r"[^0-9]", "", f"{value:g}")
+        if digits and digits not in re.sub(r"[^0-9]", "", cond.span):
+            bad.append(f"{cond.kind} {value:g} not in {cond.span!r}")
+    return bad
+
+
 def coverage(node: Node, text: str) -> float:
     """Fraction of the source characters claimed by some span.
 

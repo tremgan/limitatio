@@ -44,14 +44,43 @@ def fields_agree(p: dict, g: dict) -> bool:
     if k == "line_of_therapy":
         return p.get("min_line") == g.get("min_line") and p.get("max_line") == g.get("max_line")
     if k == "dose_ceiling":
+        # compare the rate, so "600 mg alle zwei Wochen" and "300 mg wöchentlich"
+        # agree and a unit disagreement over the same rate is not a miss
+        pr_, gr = _rate(p), _rate(g)
+        if pr_ is not None and gr is not None:
+            return abs(pr_ - gr) < 1e-6
         return abs((p.get("mg") or 0) - (g.get("mg") or 0)) < 1e-6 and p.get("per") == g.get("per")
+    if k == "lab_value":
+        return (
+            _loose(p.get("analyte"), g.get("analyte"))
+            and p.get("op") == g.get("op")
+            and abs((p.get("value") or 0) - (g.get("value") or 0)) < 1e-6
+        )
     if k == "combination_partner":
         return (p.get("partner") or "").lower() == (g.get("partner") or "").lower()
     if k == "severity":
-        return (p.get("level") or "").lower() == (g.get("level") or "").lower()
+        # free text, so "NYHA III und IV" and "NYHA III-IV" are the same claim
+        return _loose(p.get("level"), g.get("level"))
     pa = {x.lower() for x in p.get("any_of") or []}
     ga = {x.lower() for x in g.get("any_of") or []}
     return bool(pa & ga) or any(x in y or y in x for x in pa for y in ga)
+
+
+PER_DAYS = {"day": 1.0, "week": 7.0, "month": 30.0}
+
+
+def _rate(c: dict) -> float | None:
+    per = c.get("per")
+    return (c.get("mg") or 0) / (PER_DAYS[per] * (c.get("per_n") or 1)) if per in PER_DAYS else None
+
+
+def _loose(a: str | None, b: str | None) -> bool:
+    """Normalised containment: the register differs between an annotator who
+    tidies and a model that copies, and neither is wrong."""
+    x, y = spans.norm(a or ""), spans.norm(b or "")
+    if not x or not y:
+        return x == y
+    return x in y or y in x
 
 
 def match(pred: list[dict], gold: list[dict], strict: bool) -> list[tuple[int, int]]:

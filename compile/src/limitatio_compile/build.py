@@ -27,8 +27,9 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
     Distinct texts are compiled once and reused, since that is the unit of work
     and the expensive one when a model is doing it.
 
-    A rejected compile is dropped and counted, never repaired: a span that is
-    not in the source means the compiler invented a condition.
+    A rejected compile is dropped and counted, never repaired. A span that is
+    not in the source means the compiler invented a condition; a quoted number
+    that is absent from its own span means it invented the value instead.
     """
     kept: list[Limitatio] = []
     rejected: list[dict] = []
@@ -48,7 +49,11 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
 
         if text not in by_text:
             lim = compiler(b)
-            bad = spans.verify(lim.entry, lim.text) if lim.entry else []
+            bad = (
+                spans.verify(lim.entry, lim.text) + spans.unsupported(lim.entry)
+                if lim.entry
+                else []
+            )
             if bad:
                 by_text[text] = None
                 rejected.append(
