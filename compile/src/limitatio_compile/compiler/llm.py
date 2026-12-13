@@ -14,6 +14,7 @@ quality signal the rejection count reports. Repairing it here would hide that.
 
 import functools
 import os
+import pathlib
 from typing import Annotated
 
 from limitatio_core.schema import AllOf, AnyCondition, Limitatio
@@ -23,6 +24,10 @@ from .. import segment
 from . import baseline
 
 MODEL = os.environ.get("LIMITATIO_MODEL", "swiss-ai/Apertus-8B-Instruct-2509")
+# The one per-experiment thing that would otherwise be baked into the image.
+# Point LIMITATIO_PROMPT at a file to try a variant without rebuilding; the
+# prompt's hash lands in the predictions file and in the MLflow run either way.
+PROMPT = os.environ.get("LIMITATIO_PROMPT")
 NAME = f"llm:{MODEL}"
 
 
@@ -41,7 +46,7 @@ class Extracted(BaseModel):
 
 SCHEMA = Extracted.model_json_schema()
 
-SYSTEM = """You extract coverage conditions from one sentence of the Swiss \
+_DEFAULT_SYSTEM = """You extract coverage conditions from one sentence of the Swiss \
 Spezialitätenliste (German or French) and return JSON.
 
 The condition kinds, and the only thing each may mean:
@@ -83,6 +88,9 @@ Example output:
 {"kind": "risk_profile", "span": "intermediärem/ungünstigem Risikoprofil", "any_of": ["intermediär", "ungünstig"]},
 {"kind": "dose_ceiling", "span": "maximale Dosierung von CABOMETYX beträgt 40 mg täglich", "mg": 40, "per": "day"}
 ]}"""
+
+
+SYSTEM = pathlib.Path(PROMPT).read_text() if PROMPT else _DEFAULT_SYSTEM
 
 
 @functools.cache

@@ -50,6 +50,7 @@ def meta(compiler: str, gold: pathlib.Path) -> dict:
     }
     if compiler == "llm":
         m |= {"model": llm.MODEL, "temperature": 0, "seed": 0, "max_tokens": 512,
+              "prompt": llm.PROMPT or "built-in",
               "prompt_sha256": hashlib.sha256(llm.SYSTEM.encode()).hexdigest()[:16]}
     return m
 
