@@ -41,6 +41,17 @@ DUTY = re.compile(
     re.IGNORECASE,
 )
 
+# A segment can carry a duty and a restriction at once: Soliris says the
+# indication may be set "nur in Universitätszentren" in the same sentence that
+# describes keeping the register. The restriction is the entry condition and
+# wins, because losing it is a silent approval while keeping the duty with it
+# only costs precision.
+RESTRICTION = re.compile(
+    r"\bdarf nur\b|\bd(?:ü|ue)rfen nur\b|\bkann nur\b|\bnur in\b|\bnur durch\b|"
+    r"\bnur bei\b|\bnur f(?:ü|ue)r\b|Fach(?:arzt|(?:ä|ae)rzt)",
+    re.IGNORECASE,
+)
+
 # A heading that turns everything after it into post-approval prose. Routing is
 # per segment and cannot see context, but these sections run to the end of the
 # block in every text checked, so the route sticks. It is what separates
@@ -86,7 +97,7 @@ def route(seg: str) -> Route:
         return "cost_approval"
     if CROSS_REF.search(seg):
         return "cross_ref"
-    if OBLIGATION.search(seg) or DUTY.search(seg):
+    if (OBLIGATION.search(seg) or DUTY.search(seg)) and not RESTRICTION.search(seg):
         return "obligation"
     return "condition"
 
@@ -98,7 +109,7 @@ def split_routed(html: str) -> dict[Route, list[str]]:
         if SECTION_OBLIGATION.match(s):
             sticky = True
         r = route(s)
-        if sticky and r == "condition":
+        if sticky and r == "condition" and not RESTRICTION.search(s):
             r = "obligation"
         out.setdefault(r, []).append(s)
     return out
