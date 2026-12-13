@@ -28,3 +28,31 @@ def test_no_span_violations_across_the_sample(blocks):
         lim = baseline.compile_block(b)
         if lim.entry:
             assert spans.verify(lim.entry, lim.text) == []
+
+
+def test_a_span_that_is_only_a_connective_cites_nothing():
+    """Pointing made this reachable. A sliced span is verbatim by construction,
+    so `verify` can never fire, and a mis-aimed index lands on the "UND"
+    between two clauses and passes every check that asks whether the text is
+    real. Observed three times in one block."""
+    from limitatio_core.schema import AllOf, Diagnosis, LabValue
+
+    junk = AllOf(of=[
+        LabValue(span="UND", analyte="Hämoglobin", op=">", value=1),
+        Diagnosis(span=" – ", any_of=["aHUS"]),
+    ])
+    assert len(spans.vacuous(junk)) == 2
+
+    real = AllOf(of=[LabValue(span="Thrombozytenzahl < 150 x 109/l",
+                              analyte="Thrombozytenzahl", op="<", value=150)])
+    assert spans.vacuous(real) == []
+
+
+def test_the_quoted_number_must_stand_alone():
+    """Stripping every non-digit and testing for a substring let value 1 pass
+    against "N18.1 - N18.4", which becomes "181184"."""
+    from limitatio_core.schema import AllOf, LabValue
+
+    node = AllOf(of=[LabValue(span="Stadiums gemäss der glomerulären Filtrationsrate (N18.1 – N18.4)",
+                              analyte="eGFR", op="<", value=60)])
+    assert spans.unsupported(node), "60 is not in that span"
