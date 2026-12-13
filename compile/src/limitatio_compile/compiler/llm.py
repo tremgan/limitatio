@@ -15,6 +15,7 @@ quality signal the rejection count reports. Repairing it here would hide that.
 import functools
 import os
 import pathlib
+import re
 from functools import reduce
 from operator import or_
 from typing import Annotated, Literal, get_args
@@ -40,6 +41,12 @@ TP = int(os.environ.get("LIMITATIO_TP", "1"))
 # declension -- and build.compile_all drops the whole predicate for any one of
 # them, which was 15 of 50 blocks. A sliced span cannot be any of those things.
 POINT = os.environ.get("LIMITATIO_POINT") == "1"
+# LIMITATIO_GROUP=1 re-enables disjunctions. Off by default: on the one block
+# it was built for it produced single-member groups, failed to group the
+# disjunction it was added for, lost every annotated condition, and the model
+# began misspelling spans it had copied verbatim for three runs. Kept so the
+# experiment can be repeated once the extraction is steadier.
+GROUP = os.environ.get("LIMITATIO_GROUP") == "1"
 # Apertus-8B in bf16 is ~16.1 GB and the student cluster caps a job at one
 # 15.9 GB card, so the weights have to be quantized to run there at all. fp8 is
 # native on Blackwell and halves them. It changes the numerics, so it is part of
@@ -70,7 +77,7 @@ class Extracted(BaseModel):
 
     # ponytail: a group cannot hold a group, so a disjunction of conjunctions
     # still flattens. None seen in the sample; revisit if gold shows one.
-    conditions: list[Leaf | Group] = []
+    conditions: list[Leaf | Group] if GROUP else list[Leaf] = []
 
 
 def _pointing(model: type[BaseModel]) -> type[BaseModel]:
@@ -186,6 +193,10 @@ if POINT:
     # in would ask for both at once, which is the kind of double obligation that
     # cost span fidelity last time.
     SYSTEM = SYSTEM[: SYSTEM.index("Example input:")] + _POINT_RULES.lstrip()
+if not GROUP:
+    # drop the grouping rule when groups are unrepresentable, so the prompt does
+    # not ask for something the grammar forbids
+    SYSTEM = re.sub(r"2\. When the sentence says.*?never another group\.\n", "", SYSTEM, flags=re.DOTALL)
 
 
 def _slice(words: list[str], c) -> dict:
