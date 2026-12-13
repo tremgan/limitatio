@@ -43,6 +43,7 @@ echo "prompt     ${LIMITATIO_PROMPT:-built-in}"
 echo "tp         $LIMITATIO_TP"
 echo "quant      ${LIMITATIO_QUANT:-none}"
 echo "only       ${LIMITATIO_ONLY:-all 50 blocks}"
+echo "spans      ${LIMITATIO_POINT:+pointed}${LIMITATIO_POINT:-copied}"
 nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader
 echo
 
@@ -51,7 +52,7 @@ echo
 # without paying for the other 49.
 uv run --no-sync --extra model limitatio-predict --compiler llm \
     ${LIMITATIO_ONLY:+--only "$LIMITATIO_ONLY"} \
-    ${LIMITATIO_ONLY:+--out "eval/preds-only-$LIMITATIO_ONLY.json"}
+    ${LIMITATIO_ONLY:+--out "eval/preds-only-$LIMITATIO_ONLY${LIMITATIO_POINT:+-pointed}.json"}
 
 echo
 echo "done. copy the predictions back and score them where mlflow lives:"

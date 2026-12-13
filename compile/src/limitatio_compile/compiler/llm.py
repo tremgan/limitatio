@@ -15,10 +15,13 @@ quality signal the rejection count reports. Repairing it here would hide that.
 import functools
 import os
 import pathlib
-from typing import Annotated, Literal
+from functools import reduce
+from operator import or_
+from typing import Annotated, Literal, get_args
 
 from limitatio_core.schema import AllOf, AnyCondition, AnyOf, Limitatio
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_model
+from pydantic_core import PydanticUndefined
 
 from .. import segment
 from . import baseline, dedupe
@@ -31,6 +34,12 @@ PROMPT = os.environ.get("LIMITATIO_PROMPT")
 # A 70B in bf16 does not fit one GPU, so switching to one means splitting it
 # across however many the job was allocated. 1 is correct for the 8B.
 TP = int(os.environ.get("LIMITATIO_TP", "1"))
+# LIMITATIO_POINT=1 makes the model point at the span instead of copying it.
+# 13 per cent of copied spans came back altered -- a typo, a German ss written
+# as the eszett Swiss German does not use, an invented <cite> tag, a changed
+# declension -- and build.compile_all drops the whole predicate for any one of
+# them, which was 15 of 50 blocks. A sliced span cannot be any of those things.
+POINT = os.environ.get("LIMITATIO_POINT") == "1"
 # Apertus-8B in bf16 is ~16.1 GB and the student cluster caps a job at one
 # 15.9 GB card, so the weights have to be quantized to run there at all. fp8 is
 # native on Blackwell and halves them. It changes the numerics, so it is part of
@@ -64,7 +73,36 @@ class Extracted(BaseModel):
     conditions: list[Leaf | Group] = []
 
 
-SCHEMA = Extracted.model_json_schema()
+def _pointing(model: type[BaseModel]) -> type[BaseModel]:
+    """The same condition, carrying word indices instead of the text itself."""
+    fields = {
+        n: (f.annotation, f.default if f.default is not PydanticUndefined else ...)
+        for n, f in model.model_fields.items()
+        if n != "span"
+    }
+    return create_model(f"P{model.__name__}", **fields, start=(int, ...), end=(int, ...))
+
+
+PointedLeaf = Annotated[
+    reduce(or_, (_pointing(m) for m in get_args(AnyCondition))), Field(discriminator="kind")
+]
+
+
+class Pointed(BaseModel):
+    """Word indices, so the span is sliced rather than transcribed. The grammar
+    bounds them, so an index outside the segment is unrepresentable."""
+
+    conditions: list[PointedLeaf] = []
+
+
+SCHEMA = Pointed.model_json_schema() if POINT else Extracted.model_json_schema()
+LEAF = TypeAdapter(Annotated[AnyCondition, Field(discriminator="kind")])
+
+
+def number(seg: str) -> str:
+    """"[0]In [1]Kombination ..." -- the index sits next to the word, so the
+    model reads it instead of counting to it, which it cannot do."""
+    return " ".join(f"[{i}]{w}" for i, w in enumerate(seg.split()))
 
 _DEFAULT_SYSTEM = """You extract coverage conditions from one sentence of the Swiss \
 Spezialitätenliste (German or French) and return JSON.
@@ -124,7 +162,40 @@ Example output:
 ]}"""
 
 
+_POINT_RULES = """
+The input is numbered word by word. Instead of copying the text of a condition,
+give "start" and "end": the index of its first and last word, both inclusive.
+
+Example input:
+[0]In [1]Kombination [2]mit [3]Nivolumab [4]fuer [5]die [6]Erstlinienbehandlung \
+[7]bei [8]Erwachsenen
+
+Example output:
+{"conditions": [
+{"kind": "combination_partner", "start": 0, "end": 3, "partner": "Nivolumab"},
+{"kind": "line_of_therapy", "start": 6, "end": 6, "min_line": 1, "max_line": 1},
+{"kind": "age", "start": 8, "end": 8, "min_years": 18}
+]}
+
+Never write the words themselves into the answer. The indices are printed next
+to each word, so they are read, not counted."""
+
 SYSTEM = pathlib.Path(PROMPT).read_text() if PROMPT else _DEFAULT_SYSTEM
+if POINT:
+    # Replace the span rule and the copied-span example wholesale: leaving them
+    # in would ask for both at once, which is the kind of double obligation that
+    # cost span fidelity last time.
+    SYSTEM = SYSTEM[: SYSTEM.index("Example input:")] + _POINT_RULES.lstrip()
+
+
+def _slice(words: list[str], c) -> dict:
+    """Word indices back to a span. `segment.plain` collapses whitespace, so
+    joining with single spaces reproduces the source exactly."""
+    lo = max(0, min(c.start, len(words) - 1))
+    hi = max(lo, min(c.end, len(words) - 1))
+    d = c.model_dump()
+    d.pop("start"), d.pop("end")
+    return d | {"span": " ".join(words[lo : hi + 1])}
 
 
 @functools.cache
@@ -151,10 +222,13 @@ def _params():
     )
 
 
-def _conditions(raw: str) -> list:
+def _conditions(raw: str, words: list[str] | None = None) -> list:
     """One model answer to conditions. Empty on a truncated generation,
     which is the one way guided decoding still yields unparseable text."""
     try:
+        if POINT:
+            pointed = Pointed.model_validate_json(raw).conditions
+            return [LEAF.validate_python(_slice(words or [], c)) for c in pointed]
         return Extracted.model_validate_json(raw).conditions
     except ValidationError:
         return []
@@ -163,9 +237,13 @@ def _conditions(raw: str) -> list:
 def _entry(segs: list[str]):
     if not segs:
         return None
-    convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in segs]
+    shown = [number(s) if POINT else s for s in segs]
+    convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
     outs = _engine().chat(convs, _params())
-    items = dedupe([c for o in outs for c in _conditions(o.outputs[0].text)])
+    items = dedupe(
+        [c for o, s in zip(outs, segs, strict=True)
+         for c in _conditions(o.outputs[0].text, s.split())]
+    )
     out = [AnyOf(of=x.of) if isinstance(x, Group) else x for x in items]
     return AllOf(of=out) if out else None
 
