@@ -60,11 +60,15 @@ def main() -> None:
     ap.add_argument("--compiler", choices=("baseline", "llm"), default="llm")
     ap.add_argument("--gold", type=pathlib.Path, default=GOLD)
     ap.add_argument("--out", type=pathlib.Path, default=None)
+    ap.add_argument("--only", default=None, help="substring of the trademark, to iterate on one block")
     a = ap.parse_args()
 
     rows = json.loads(a.gold.read_text())
+    if a.only:
+        rows = [r for r in rows if a.only.lower() in r["trademark"].lower()]
     m = meta(a.compiler, a.gold)
     preds = predict(rows, a.compiler)
+    m["only"] = a.only or "all"
     out = a.out or pathlib.Path(f"eval/preds-{m['name'].replace('/', '_').replace(':', '-')}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"meta": m, "rows": preds}, ensure_ascii=False, indent=1) + "\n")
