@@ -8,7 +8,7 @@ authors = [{ name = "Remi Tregan" }]
 
 # Pydantic and nothing else. Both distributions install this, so anything added
 # here lands in the serving image and in the compile image at once.
-dependencies = ["pydantic>=2.9"]
+dependencies = ["pydantic>=2.9", "python-dotenv>=1.0"]
 
 [build-system]
 requires = ["hatchling"]
