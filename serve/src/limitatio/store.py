@@ -31,6 +31,20 @@ def load(path: pathlib.Path | None = None) -> list[Limitatio]:
 
 
 @functools.lru_cache(maxsize=1)
+def _folded() -> dict[str, str]:
+    """Lowercased trademark -> the spelling the Spezialitaetenliste uses.
+
+    Callers type "cabometyx"; the list says "Cabometyx". A 404 on casing is the
+    most likely way a request fails for a reason that is not about coverage.
+    """
+    return {k.lower(): k for k in by_trademark()}
+
+
+def find(trademark: str) -> list | None:
+    return by_trademark().get(_folded().get((trademark or "").strip().lower(), ""))
+
+
+@functools.lru_cache(maxsize=1)
 def by_trademark() -> dict[str, list[Limitatio]]:
     out: dict[str, list[Limitatio]] = {}
     for lim in load():
