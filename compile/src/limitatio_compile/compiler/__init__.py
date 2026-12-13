@@ -5,6 +5,24 @@ and a `NAME` that lands in the lake as the predicate's provenance.
 import json
 
 
+def _flatten(conds: list) -> list:
+    """Unwrap a one-member group and look inside the rest.
+
+    A group of one is `AllOf` with extra steps, and duplicates inside a group
+    survived because dedupe only ever saw the group itself.
+    """
+    out = []
+    for c in conds:
+        members = getattr(c, "of", None)
+        if members is None:
+            out.append(c)
+        elif len(members) == 1:
+            out.append(members[0])
+        else:
+            out.append(c)
+    return out
+
+
 def dedupe(conds: list) -> list:
     """Drop conditions that repeat a claim already made, keeping the first span.
 
@@ -14,7 +32,7 @@ def dedupe(conds: list) -> list:
     not, which is why the first one wins rather than the shortest.
     """
     seen, out = set(), []
-    for c in conds:
+    for c in _flatten(conds):
         key = json.dumps(c.model_dump(exclude={"span"}), sort_keys=True, default=str)
         if key in seen:
             continue
