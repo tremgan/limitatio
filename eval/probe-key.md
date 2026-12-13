@@ -1,5 +1,15 @@
 # Scoring key for `eval/probe.md`
 
+Answered once, on 2026-12-13, by **swiss-ai/apertus-v1.5-70b** via the web
+chat: 3 pass, 1 partial, 3 fail, 1 not answered. Items 5, 6 and 7 passed --
+it kept the "Non-" in Non-Hodgkin, read the negation scope correctly, and
+turned 12 months into 1 year where the 8B said 12. Items 1, 2 and 4 failed
+by omitting the diagnosis entirely rather than naming it wrongly, item 2
+returning `[]` for a refusal, which is the silent-approval direction. Item 8
+invented a dose from a duration. Schema violations in that answer are not
+evidence: the web chat has no constrained decoding, and in the pipeline
+xgrammar makes those tokens unreachable.
+
 Eight items, one point each. What Apertus-8B-fp8 actually produced is in the
 third column, so the probe measures a difference rather than an absolute.
 

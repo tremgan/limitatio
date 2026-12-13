@@ -75,7 +75,12 @@ ctx = 8192
 # GB10 node, which is the only one with the memory to hold it. A full eval is
 # roughly a quarter of a dollar. The key is LIMITATIO_API_KEY, never a field
 # here. Everything else matches `clause`, so the difference is the model.
-model = "swiss-ai/apertus-70b-instruct"
+#
+# v1.5 rather than 2509: it is the newer weights, the same price, and it is
+# what `eval/probe.md` was answered by, so this run is the one the probe
+# predicts. `swiss-ai/apertus-70b-instruct` is the 2509 70B if that comparison
+# is wanted later -- a one-field change.
+model = "swiss-ai/apertus-v1.5-70b"
 base_url = "https://api.publicai.co/v1"
 unit = "clause"
 out = 2048
