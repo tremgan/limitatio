@@ -50,7 +50,9 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
         if text not in by_text:
             lim = compiler(b)
             bad = (
-                spans.verify(lim.entry, lim.text) + spans.unsupported(lim.entry)
+                spans.verify(lim.entry, lim.text)
+                + spans.unsupported(lim.entry)
+                + spans.vacuous(lim.entry)
                 if lim.entry
                 else []
             )
