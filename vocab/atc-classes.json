@@ -1,0 +1,38 @@
+[
+  {"phrase": "Checkpoint-Inhibitoren", "prefixes": ["L01FF", "L01FX04", "L01FY"],
+   "reviewed": false,
+   "note": "PD-1/PD-L1 is L01FF. Ipilimumab (CTLA-4) is L01FX04. Nivolumab sits in L01FY inside Opdualag, so the branch is needed as well as L01FF01. Count in the corpus: 6."},
+
+  {"phrase": "PARP-Inhibitoren", "prefixes": ["L01XK"], "reviewed": false,
+   "note": "Olaparib, talazoparib, niraparib. Corpus: 15."},
+
+  {"phrase": "Proteasom-Inhibitor", "prefixes": ["L01XG"], "reviewed": false,
+   "note": "Bortezomib, carfilzomib, ixazomib. Corpus: 125."},
+
+  {"phrase": "Taxan", "prefixes": ["L01CD"], "reviewed": false,
+   "note": "Paclitaxel, docetaxel, cabazitaxel. Corpus: 45."},
+
+  {"phrase": "Anthrazyklin", "prefixes": ["L01DB"], "reviewed": false,
+   "note": "Doxorubicin, epirubicin, daunorubicin. Corpus: 22."},
+
+  {"phrase": "Platin-Chemotherapie", "prefixes": ["L01XA"], "reviewed": false,
+   "note": "Cisplatin, carboplatin, oxaliplatin. 'Platin' alone appears 602 times but mostly inside other words; the phrase needs checking before this is trusted."},
+
+  {"phrase": "Aromatasehemmer", "prefixes": ["L02BG"], "reviewed": false,
+   "note": "Anastrozol, letrozol, exemestan. Corpus: 17."},
+
+  {"phrase": "Bisphosphonate", "prefixes": ["M05BA", "M05BB"], "reviewed": false,
+   "note": "M05BB are the combinations. Corpus: 12."},
+
+  {"phrase": "Statine", "prefixes": ["C10AA", "C10BA", "C10BX"], "reviewed": false,
+   "note": "C10BA and C10BX are statin combinations. Corpus: 1160, the most frequent class phrase in the list."},
+
+  {"phrase": "TNF-Blocker", "prefixes": ["L04AB"], "reviewed": false,
+   "note": "Infliximab, adalimumab, etanercept, golimumab. Corpus: 4."},
+
+  {"phrase": "Bisphosphonat", "prefixes": ["M05BA", "M05BB"], "reviewed": false,
+   "note": "Singular form, same codes."},
+
+  {"phrase": "Checkpoint-Inhibitor", "prefixes": ["L01FF", "L01FX04", "L01FY"],
+   "reviewed": false, "note": "Singular form, same codes."}
+]

@@ -10,6 +10,7 @@ clock once a request is complete, so the missing facts are the product.
 
 from typing import Any
 
+from limitatio_core.atc import default as atc
 from limitatio_core.schema import Case, Node, conditions
 
 Verdict = bool | None
@@ -70,6 +71,27 @@ def _per_day(mg: float, per: str, n: int) -> float | None:
     return mg / (PER_DAYS[per] * n) if per in PER_DAYS else None
 
 
+# Kinds whose concepts are drugs, so ATC can decide membership. A diagnosis or
+# a specialty is not in the drug vocabulary and gains nothing from it.
+DRUG_KINDS = {"prior_therapy", "combination_partner"}
+
+
+def _by_code(recorded: list[str], concepts: list[str]) -> bool:
+    """Does the vocabulary place any recorded drug inside any of these classes?
+
+    Only ever adds a match. It would be tempting to return unknown when the
+    vocabulary cannot resolve a pair, but for a positive requirement a lexical
+    miss meaning "has not had it" is the safe reading: it refuses rather than
+    approves. The dangerous direction is negation, and `_certainly_absent`
+    already guards that. Withholding here only made the evaluator abstain on
+    cases it was getting right.
+    """
+    v = atc()
+    return v is not None and any(
+        v.covers(c, r) is True for c in concepts for r in recorded
+    )
+
+
 def _leaf(node: Any, case: Case) -> Verdict:
     k = node.kind
     if k == "diagnosis":
@@ -91,16 +113,19 @@ def _leaf(node: Any, case: Case) -> Verdict:
     if k == "prior_therapy":
         if case.prior_therapies is None:
             return None
-        for p in case.prior_therapies:
-            if not _contains([p.name], node.any_of):
-                continue
-            if node.outcome in ("either", p.outcome) or p.outcome == "either":
-                return True
-        return False
+        usable = [
+            p for p in case.prior_therapies
+            if node.outcome in ("either", p.outcome) or p.outcome == "either"
+        ]
+        if any(_contains([p.name], node.any_of) for p in usable):
+            return True
+        return _by_code([p.name for p in usable], node.any_of)
     if k == "combination_partner":
         if case.combination_partners is None:
             return None
-        return _contains(case.combination_partners, [node.partner])
+        if _contains(case.combination_partners, [node.partner]):
+            return True
+        return _by_code(case.combination_partners, [node.partner])
     if k == "prescriber_specialty":
         if case.prescriber_specialty is None:
             return None
