@@ -14,7 +14,7 @@ import pathlib
 
 from . import baseline, dedupe, llm
 
-GOLD = pathlib.Path("eval/gold.jsonl")
+GOLD = pathlib.Path("eval/gold.json")
 
 
 def _segments(row: dict) -> list[str]:
@@ -62,7 +62,7 @@ def main() -> None:
     ap.add_argument("--out", type=pathlib.Path, default=None)
     a = ap.parse_args()
 
-    rows = [json.loads(line) for line in a.gold.read_text().splitlines()]
+    rows = json.loads(a.gold.read_text())
     m = meta(a.compiler, a.gold)
     preds = predict(rows, a.compiler)
     out = a.out or pathlib.Path(f"eval/preds-{m['name'].replace('/', '_').replace(':', '-')}.json")

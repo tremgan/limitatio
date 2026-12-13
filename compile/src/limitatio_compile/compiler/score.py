@@ -24,7 +24,7 @@ from pydantic import TypeAdapter
 from .. import spans
 
 NODE = TypeAdapter(Node)
-GOLD = pathlib.Path("eval/gold.jsonl")
+GOLD = pathlib.Path("eval/gold.json")
 CASES = pathlib.Path("eval/cases")
 
 
@@ -196,7 +196,7 @@ def main() -> None:
     a = ap.parse_args()
 
     blob = json.loads(a.preds.read_text())
-    gold = {r["text_hash"]: r for r in (json.loads(x) for x in a.gold.read_text().splitlines())}
+    gold = {r["text_hash"]: r for r in json.loads(a.gold.read_text())}
     pairs, by_hash = [], {}
     for row in blob["rows"]:
         g = gold.get(row["text_hash"])
