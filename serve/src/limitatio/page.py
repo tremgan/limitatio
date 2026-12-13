@@ -12,72 +12,89 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>limitatio</title>
 <style>
- :root{--bg:#fbfbfa;--fg:#1a1a18;--mut:#6b6b66;--line:#e2e1dd;--acc:#8a3324;
-       --ok:#2f6b4f;--bad:#8a3324;--unk:#8a6d1f;--card:#fff}
- @media(prefers-color-scheme:dark){:root{--bg:#16161a;--fg:#e8e8e4;--mut:#9a9a94;
-       --line:#2e2e34;--card:#1d1d22;--ok:#6cc39a;--bad:#e08a7a;--unk:#d9bb6a}}
+ :root{--bg:#fff;--fg:#000;--mut:#767676;--rule:#000;--hair:#d4d4d4;
+       --red:#d8232a;--amber:#8a6a00;--green:#00662e}
+ @media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#fff;--mut:#8e8e8e;
+       --rule:#fff;--hair:#333;--red:#ff5a46;--amber:#e0b000;--green:#36c07a}}
  *{box-sizing:border-box}
- body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
- .wrap{max-width:860px;margin:0 auto;padding:32px 16px 72px}
- h1{font-size:28px;margin:0 0 4px;letter-spacing:-.01em}
- .sub{color:var(--mut);margin:0 0 20px}
- .warn{border:1px solid var(--acc);border-left-width:4px;border-radius:6px;
-       padding:14px 16px;margin:0 0 24px;background:var(--card)}
- .warn b{color:var(--acc)}
- .warn ul{margin:8px 0 0;padding-left:20px}.warn li{margin:4px 0}
- form{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px}
- .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
- label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px;letter-spacing:.02em}
- input,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:5px;
-       background:var(--bg);color:var(--fg);font:inherit;font-size:14px}
- button{margin-top:16px;padding:9px 20px;border:0;border-radius:5px;background:var(--fg);
-       color:var(--bg);font:inherit;font-weight:600;cursor:pointer}
- .block{background:var(--card);border:1px solid var(--line);border-radius:8px;
-        padding:16px;margin-top:14px}
- .verdict{font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:12px}
- .satisfied{color:var(--ok)}.violated{color:var(--bad)}.unknown{color:var(--unk)}
- .code{color:var(--mut);font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
- .lbl{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin:12px 0 4px}
- .span{border-left:3px solid var(--line);padding:3px 0 3px 10px;margin:4px 0;font-size:14px}
- .span.v{border-color:var(--bad)}.span.m{border-color:var(--unk)}
- footer{color:var(--mut);font-size:12px;margin-top:28px;border-top:1px solid var(--line);padding-top:14px}
- a{color:inherit}
+ html{-webkit-text-size-adjust:100%}
+ body{margin:0;background:var(--bg);color:var(--fg);
+      font:400 15px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;
+      -webkit-font-smoothing:antialiased}
+ .wrap{max-width:720px;margin:0 auto;padding:56px 24px 96px}
+ h1{font-size:15px;font-weight:700;margin:0;letter-spacing:.14em;text-transform:uppercase}
+ .sub{margin:6px 0 0;max-width:46ch;font-size:15px}
+ .rule{border:0;border-top:2px solid var(--rule);margin:20px 0 0}
+ .hair{border:0;border-top:1px solid var(--hair);margin:0}
+ .note{margin:0;padding:20px 0 24px}
+ .note p{margin:0 0 10px;max-width:62ch;font-size:13.5px;line-height:1.5}
+ .note p:last-child{margin-bottom:0}
+ .note b{font-weight:700}
+ .k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);
+    display:block;margin:0 0 5px}
+ form{padding:24px 0}
+ .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));
+       gap:18px 20px}
+ input,select{width:100%;padding:5px 0;border:0;border-bottom:1px solid var(--rule);
+      background:transparent;color:var(--fg);font:inherit;font-size:15px;border-radius:0}
+ input:focus,select:focus{outline:0;border-bottom-width:2px;margin-bottom:-1px}
+ input::placeholder{color:var(--mut)}
+ select{padding-left:0}
+ button{margin-top:28px;padding:11px 28px;border:0;border-radius:0;
+        background:var(--fg);color:var(--bg);font:inherit;font-size:13px;
+        font-weight:700;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+ .block{padding:20px 0;border-top:1px solid var(--hair)}
+ .block:first-child{border-top:2px solid var(--rule)}
+ .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+ .verdict{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+ .satisfied{color:var(--green)}.violated{color:var(--red)}.unknown{color:var(--amber)}
+ .meta{font-size:12px;color:var(--mut);
+       font-family:ui-monospace,"SF Mono",Menlo,monospace}
+ .lbl{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);
+      margin:18px 0 7px}
+ .span{margin:0 0 7px;padding-left:14px;border-left:2px solid var(--hair);
+       font-size:14.5px;line-height:1.45}
+ .span.v{border-color:var(--red)}.span.m{border-color:var(--amber)}
+ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--hair);
+        font-size:12px;color:var(--mut)}
+ footer a{color:var(--mut)}
+ a{color:inherit;text-underline-offset:2px}
 </style></head><body><div class="wrap">
 
-<h1>limitatio</h1>
+<h1>Limitatio</h1>
 <p class="sub">Does this prescription fall inside the fine print attached to its
-Spezialitätenliste entry?</p>
+entry on the Spezialitätenliste?</p>
+<hr class="rule">
 
-<div class="warn">
-<b>Read this before the answer.</b>
-<ul>
-<li><b>Synthetic cases only.</b> Do not enter real patient data. This is a public
-demonstration, not a clinical tool.</li>
-<li><b>“Satisfied” does not mean covered.</b> It means no violation was found
-<i>among the conditions the compiler extracted</i> — and on a hand-annotated
-sample the rules compiler finds about a quarter of them. A clause it never read
-cannot be violated.</li>
-<li>Not medical or legal advice. The binding text is the Spezialitätenliste
-itself; every answer below quotes the German it was derived from so you can
-check it.</li>
-</ul>
+<div class="note">
+<p><b>Synthetic cases only.</b> Do not enter data about a real patient. This is a
+public demonstration, not a clinical tool, and it is neither medical nor legal
+advice.</p>
+<p><b>A verdict of “satisfied” does not mean coverage holds.</b> It means no
+violation was found among the conditions the compiler managed to extract — and
+measured against a hand-annotated sample, the rules compiler extracts roughly a
+quarter of them. A clause it never read cannot be contradicted.</p>
+<p>The binding text is the Spezialitätenliste itself. Every answer below quotes
+the German it was derived from, so the claim can be checked rather than
+trusted.</p>
 </div>
+<hr class="hair">
 
 <form id="f">
  <div class="grid">
-  <div><label>Preparation</label><input id="tm" list="tms" placeholder="Cabometyx" autocomplete="off"></div>
-  <div><label>Age (years)</label><input id="age" type="number" step="0.5" placeholder="61"></div>
-  <div><label>Line of therapy</label><input id="line" type="number" placeholder="2"></div>
-  <div><label>Combination partners</label><input id="partners" placeholder="Nivolumab — empty = none"></div>
-  <div><label>Prior therapies</label><input id="prior" placeholder="comma separated"></div>
-  <div><label>Diagnosis</label><input id="dx" placeholder="comma separated"></div>
-  <div><label>Planned dose (mg)</label><input id="mg" type="number" step="any" placeholder="60"></div>
-  <div><label>per</label><select id="per">
+  <div><span class="k">Preparation</span><input id="tm" list="tms" placeholder="Cabometyx" autocomplete="off"></div>
+  <div><span class="k">Age (years)</span><input id="age" type="number" step="0.5" placeholder="61"></div>
+  <div><span class="k">Line of therapy</span><input id="line" type="number" placeholder="2"></div>
+  <div><span class="k">Combination partners</span><input id="partners" placeholder="Nivolumab — empty = none"></div>
+  <div><span class="k">Prior therapies</span><input id="prior" placeholder="comma separated"></div>
+  <div><span class="k">Diagnosis</span><input id="dx" placeholder="comma separated"></div>
+  <div><span class="k">Planned dose (mg)</span><input id="mg" type="number" step="any" placeholder="60"></div>
+  <div><span class="k">per</span><select id="per">
     <option value="">—</option><option value="day">day</option><option value="week">week</option>
     <option value="month">month</option><option value="administration">administration</option></select></div>
-  <div><label>Risk profile</label><input id="risk" placeholder="intermediär"></div>
-  <div><label>Severity</label><input id="sev" placeholder="NYHA II"></div>
-  <div><label>Prescriber specialty</label><input id="spec" placeholder="Onkologie"></div>
+  <div><span class="k">Risk profile</span><input id="risk" placeholder="intermediär"></div>
+  <div><span class="k">Severity</span><input id="sev" placeholder="NYHA II"></div>
+  <div><span class="k">Prescriber specialty</span><input id="spec" placeholder="Onkologie"></div>
  </div>
  <datalist id="tms"></datalist>
  <button>Check</button>
@@ -119,9 +136,9 @@ $("f").addEventListener("submit",async e=>{
       `<div class="block"><span class="verdict unknown">not found</span><p>${e.detail}</p></div>`;return}
   const d=await r.json();
   $("out").innerHTML=d.blocks.map(b=>`<div class="block">
-     <span class="verdict ${b.verdict}">${b.verdict}</span>
-     <span class="code"> ${b.indication_code||""} · valid from ${b.valid_from||"—"}</span>
-     ${b.violated.length?'<div class="lbl">Contradicted</div>'+b.violated.map(s=>`<div class="span v">${s}</div>`).join(""):""}
+     <div class="head"><span class="verdict ${b.verdict}">${b.verdict}</span>
+     <span class="meta">${b.indication_code||""} &nbsp;valid from ${b.valid_from||"—"}</span></div>
+     ${b.violated.length?'<div class="lbl">Contradicted by the request</div>'+b.violated.map(s=>`<div class="span v">${s}</div>`).join(""):""}
      ${b.missing.length?'<div class="lbl">Not stated in the request</div>'+b.missing.map(s=>`<div class="span m">${s}</div>`).join(""):""}
      ${b.requires_cost_approval?'<div class="lbl">Requires prior cost approval (Kostengutsprache)</div>':""}
    </div>`).join("")||'<div class="block">No block of this preparation carries a compiled condition.</div>';
