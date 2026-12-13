@@ -28,6 +28,7 @@ from limitatio_core.schema import (
 )
 
 from .. import segment
+from . import dedupe
 
 NAME = "baseline"
 
@@ -94,7 +95,7 @@ def _conditions(seg: str) -> list:
 def compile_block(block: dict) -> Limitatio:
     html = block.get("description") or ""
     routed = segment.split_routed(html)
-    conds = [c for seg in routed.get("condition", []) for c in _conditions(seg)]
+    conds = dedupe([c for seg in routed.get("condition", []) for c in _conditions(seg)])
 
     return Limitatio(
         trademark=block.get("trademark") or "",

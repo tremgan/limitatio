@@ -31,9 +31,39 @@ def test_any_of_true_beats_unknown():
     assert evaluate(node, Case(age_years=12, combination_partners=["other"])) is False
 
 
-def test_dose_period_mismatch_is_unknown_not_false():
+def test_doses_compare_as_a_rate_across_periods():
+    """40 mg a month is 1.3 mg a day, which is inside a 40 mg daily ceiling.
+    Reporting that as unknown was a gap, not a guarantee."""
     d = DoseCeiling(span="maximal 40 mg täglich", mg=40, per="day")
-    assert evaluate(d, Case(planned_dose_mg=40, planned_dose_per="month")) is None
+    assert evaluate(d, Case(planned_dose_mg=40, planned_dose_per="month")) is True
+    assert evaluate(d, Case(planned_dose_mg=400, planned_dose_per="week")) is False
+
+
+def test_an_interval_ceiling_is_a_rate_not_a_unit():
+    """"240 mg alle zwei Wochen" had no representation before per_n: the nearest
+    expressible value was simply wrong."""
+    d = DoseCeiling(span="240 mg Vial alle 2 Wochen", mg=240, per="week", per_n=2)
+    assert evaluate(d, Case(planned_dose_mg=240, planned_dose_per="week", planned_dose_per_n=2)) is True
+    assert evaluate(d, Case(planned_dose_mg=480, planned_dose_per="week", planned_dose_per_n=2)) is False
+    # same rate stated weekly
+    assert evaluate(d, Case(planned_dose_mg=120, planned_dose_per="week")) is True
+
+
+def test_a_per_administration_ceiling_is_not_comparable_to_a_rate():
+    """"administration" has no duration, so it stays unknown rather than guessing."""
+    d = DoseCeiling(span="maximal 350 mg pro Verabreichung", mg=350, per="administration")
+    assert evaluate(d, Case(planned_dose_mg=350, planned_dose_per="day")) is None
+
+
+def test_a_lab_threshold_reads_the_case_values():
+    from limitatio_core.schema import LabValue
+
+    lv = LabValue(span="Thrombozytenzahl < 150", analyte="Thrombozytenzahl", op="<", value=150)
+    assert evaluate(lv, Case(lab_values={"Thrombozytenzahl": 90})) is True
+    assert evaluate(lv, Case(lab_values={"Thrombozytenzahl": 300})) is False
+    assert evaluate(lv, Case()) is None
+    # named lab values that do not include this analyte stay unknown
+    assert evaluate(lv, Case(lab_values={"LDH": 400})) is None
 
 
 def test_report_lists_violated_and_missing():

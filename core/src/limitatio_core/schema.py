@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 DosePer = Literal["day", "week", "month", "administration"]
+LabOp = Literal["<", "<=", ">", ">=", "=="]
 Outcome = Literal["failed", "intolerant", "either", "no_progression"]
 
 
@@ -69,6 +70,25 @@ class DoseCeiling(Condition):
     kind: Literal["dose_ceiling"] = "dose_ceiling"
     mg: float
     per: DosePer = "day"
+    # "alle zwei Wochen" is per="week", per_n=2. Four of the five dose clauses
+    # in the annotated sample are intervals, and without this the nearest
+    # expressible value is simply wrong rather than approximate.
+    per_n: int = 1
+
+
+class LabValue(Condition):
+    """A measured threshold: "Thrombozytenzahl < 150 x 10^9/l", "NT-proBNP >= 600pg/ml".
+
+    Without this the texts' diagnostic criteria have nowhere to go and end up
+    mis-typed as a diagnosis, which is where most of the over-production in the
+    first Apertus run came from.
+    """
+
+    kind: Literal["lab_value"] = "lab_value"
+    analyte: str
+    op: LabOp
+    value: float
+    unit: str | None = None
 
 
 class AllOf(BaseModel):
@@ -91,6 +111,7 @@ AnyCondition = (
     | PrescriberSpecialty
     | RiskProfile
     | DoseCeiling
+    | LabValue
 )
 Node = Annotated[AnyCondition | AllOf | AnyOf, Field(discriminator="kind")]
 
@@ -164,3 +185,7 @@ class Case(BaseModel):
     risk_profile: str | None = None
     planned_dose_mg: float | None = None
     planned_dose_per: DosePer | None = None
+    planned_dose_per_n: int = 1
+    # analyte -> measured value, in the unit the Limitatio states. None means
+    # the request is silent, which reads as unknown rather than false.
+    lab_values: dict[str, float] | None = None

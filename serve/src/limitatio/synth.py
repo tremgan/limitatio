@@ -21,6 +21,7 @@ FIELD = {
     "prescriber_specialty": "prescriber_specialty",
     "risk_profile": "risk_profile",
     "dose_ceiling": "planned_dose_mg",
+    "lab_value": "lab_values",
 }
 
 
@@ -49,6 +50,11 @@ def _satisfy(cond: Any, data: dict) -> None:
     elif k == "dose_ceiling":
         data["planned_dose_mg"] = cond.mg
         data["planned_dose_per"] = cond.per
+        data["planned_dose_per_n"] = cond.per_n
+    elif k == "lab_value":
+        inside = {"<": cond.value - 1, "<=": cond.value, ">": cond.value + 1,
+                  ">=": cond.value, "==": cond.value}[cond.op]
+        data.setdefault("lab_values", {})[cond.analyte] = inside
 
 
 def _violate(cond: Any, data: dict) -> bool:
@@ -71,6 +77,11 @@ def _violate(cond: Any, data: dict) -> bool:
     elif k == "dose_ceiling":
         data["planned_dose_mg"] = cond.mg + 1
         data["planned_dose_per"] = cond.per
+        data["planned_dose_per_n"] = cond.per_n
+    elif k == "lab_value":
+        outside = {"<": cond.value, "<=": cond.value + 1, ">": cond.value,
+                   ">=": cond.value - 1, "==": cond.value + 1}[cond.op]
+        data.setdefault("lab_values", {})[cond.analyte] = outside
     elif k == "prior_therapy":
         data["prior_therapies"] = [PriorTherapyRecord(name="zzz-unrelated")]
     elif k in ("diagnosis", "combination_partner"):
@@ -83,7 +94,7 @@ def _violate(cond: Any, data: dict) -> bool:
 
 
 SCALAR = {"age", "severity", "line_of_therapy", "prescriber_specialty", "risk_profile",
-          "dose_ceiling"}
+          "dose_ceiling"}  # lab_value is keyed by analyte, so two never collide
 
 
 def satisfiable(node: Node) -> bool:

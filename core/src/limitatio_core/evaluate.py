@@ -35,6 +35,12 @@ def _contains(recorded: list[str], concepts: list[str]) -> bool:
 # these is not evidence of absence: the list may be incomplete, and _contains is
 # lexical, so "Pembrolizumab" does not match "Checkpoint-Inhibitoren".
 LIST_CONCEPT = {"diagnosis", "prior_therapy", "combination_partner"}
+# Periods a dose can be normalised against. "administration" has no duration,
+# so a per-administration ceiling is only comparable to another one.
+PER_DAYS = {"day": 1.0, "week": 7.0, "month": 30.0}
+OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b,
+       ">": lambda a, b: a > b, ">=": lambda a, b: a >= b,
+       "==": lambda a, b: a == b}
 LIST_FIELD = {
     "diagnosis": "diagnosis",
     "prior_therapy": "prior_therapies",
@@ -56,6 +62,12 @@ def _certainly_absent(node: Any, case: Case) -> bool:
     if node.kind not in LIST_CONCEPT:
         return True
     return getattr(case, LIST_FIELD[node.kind]) == []
+
+
+def _per_day(mg: float, per: str, n: int) -> float | None:
+    """A dose as mg per day, so "600 mg alle zwei Wochen" and "300 mg wöchentlich"
+    compare. None when the period has no duration."""
+    return mg / (PER_DAYS[per] * n) if per in PER_DAYS else None
 
 
 def _leaf(node: Any, case: Case) -> Verdict:
@@ -98,9 +110,23 @@ def _leaf(node: Any, case: Case) -> Verdict:
     if k == "dose_ceiling":
         if case.planned_dose_mg is None:
             return None
-        if case.planned_dose_per is not None and case.planned_dose_per != node.per:
-            return None  # ponytail: no unit conversion; per-period mismatch is unknown
+        per = case.planned_dose_per or node.per
+        rate, limit = _per_day(case.planned_dose_mg, per, case.planned_dose_per_n), _per_day(
+            node.mg, node.per, node.per_n
+        )
+        if rate is not None and limit is not None:
+            return rate <= limit
+        # One side is per-administration: only comparable to the same period.
+        if per != node.per or case.planned_dose_per_n != node.per_n:
+            return None
         return case.planned_dose_mg <= node.mg
+    if k == "lab_value":
+        if case.lab_values is None:
+            return None
+        for name, measured in case.lab_values.items():
+            if _contains([name], [node.analyte]):
+                return OPS[node.op](measured, node.value)
+        return None  # the request names lab values but not this one
     raise ValueError(f"unknown condition kind {k!r}")
 
 

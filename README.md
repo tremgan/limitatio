@@ -163,8 +163,8 @@ api.py                   /check, /qualifying, /healthz
 | `eval/cases/` | Cases written by reading the prose. The only ones that test the compiler rather than the evaluator. |
 | `tests/test_lake.py` | The two properties that justify a lakehouse table over a pair of JSON files: a changed rule becomes a new version with the superseded text still readable at its own version, and a delisting is detected. Plus the guard against a truncated pull emptying the table. |
 | `tests/test_boundary.py` | Asserts the dependency graph stays a line: serving never names the compiler or a model library, the compiler never names the serving package, the core reaches into neither, and neither distribution declares the other. The boundary is enforced, not just intended. |
-| `docker/serve.Dockerfile` | The serving image. No model, no weights, no credentials, no GPU. 300 MB. |
-| `docker/compile.Dockerfile` | The compile image. Pulls, compiles, writes the artifact to a mounted volume. Carries the commented line where the model backend lands. |
+| `Dockerfile` | The serving image. No model, no weights, no credentials, no GPU. 300 MB. The only image: the compile half ships as a wheel. |
+| `slurm/predict.sbatch` | Runs a compiler over the annotated set on the D-INFK student cluster, with the three site quirks that cost a job each to find. |
 | `.github/workflows/` | `ci.yml` runs ruff, pytest and the eval gate. `refresh.yml` is a monthly cron that pulls, recompiles and opens a pull request if anything moved. |
 
 Four boundaries are worth defending if anyone asks. Segmentation is separate
@@ -408,18 +408,20 @@ under the working directory, so an installed wheel behaves the same as a
 checkout.
 
 ```bash
-docker build -f docker/serve.Dockerfile   -t limitatio-serve   .
-docker build -f docker/compile.Dockerfile -t limitatio-compile .
-
+docker build -t limitatio-serve .
 docker run -p 8000:8000 limitatio-serve
-docker run --rm -v "$PWD/data:/app/data" limitatio-compile
 ```
 
-On a cluster with no Docker daemon, pull the compile image with Apptainer:
+Serving is the only thing that ships as an image. Compiling runs from the wheel,
+on a GitHub runner for the monthly refresh and on a GPU node for a model
+compiler, because the cluster that has the GPUs allows no container runtime at
+all: no Docker daemon, no sudo, and no setuid helpers for a rootless one. The
+lockfile is what pins the environment there.
 
 ```bash
-apptainer pull limitatio-compile.sif docker://ghcr.io/tremgan/limitatio-compile:latest
-apptainer exec --nv limitatio-compile.sif limitatio-build
+rsync -a --exclude .venv --exclude data ./ cluster:~/limitatio/
+ssh cluster 'cd limitatio && uv sync --all-extras'
+ssh cluster 'cd limitatio && sbatch slurm/predict.sbatch'
 ```
 
 ```bash
