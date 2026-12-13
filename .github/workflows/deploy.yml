@@ -16,26 +16,27 @@ env:
   RG: limitatio-fr
   APP: limitatio
   ACR: ca999e20d885acr
+  STORAGE: limitatiolakedf746d
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The artifact is not rebuilt here. It changes monthly with the
-      # Spezialitaetenliste, not with serving code, so this takes whatever the
-      # refresh job last published and ships that unchanged.
-      - name: Fetch the published artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p data
-          gh release download artifact --pattern 'predicates-*.json.gz' -D data/ --clobber
-          ls -la data/
-
       - uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      # The artifact is not rebuilt here. It changes monthly with the
+      # Spezialitaetenliste, not with serving code, so this takes whatever the
+      # refresh job last exported to the lake and ships that unchanged.
+      - name: Fetch the artifact from the lake
+        run: |
+          mkdir -p data
+          az storage blob download --account-name "$STORAGE" --auth-mode login \
+            -c artifacts -n predicates-current.json.gz \
+            -f data/predicates-current.json.gz --only-show-errors
+          ls -la data/
 
       # Tagged by commit, so a revision is traceable to a diff and a rollback
       # is `containerapp update` back to the previous tag.
