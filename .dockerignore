@@ -9,3 +9,15 @@ eval/
 docker/
 *.pyc
 .DS_Store
+
+# Secrets never enter an image. The serving container gets its configuration
+# from the platform, and the compile container from the job that starts it.
+.env
+*.env
+!.env.example
+
+# Working context and run tracking, neither of which an image needs.
+CLAUDE.md
+mlruns/
+mlflow.db
+data/

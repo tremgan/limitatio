@@ -15,9 +15,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The model backend. Installed in the compile container and on the cluster,
-# never in the serving container.
-model = ["vllm>=0.11"]
 # Run tracking for limitatio-score. The scheduled compile does not score, so
 # this stays out of the image.
 eval = ["mlflow>=3.0"]

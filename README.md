@@ -151,7 +151,8 @@ api.py                   /check, /qualifying, /healthz
 | `pull.py` | Pulls the Spezialitätenliste from the ePL API, writes a dated gzipped snapshot, and flattens the nested response to one record per limitation block with its product context. `limitatio-pull`. |
 | `segment.py` | The deterministic half of parsing. Strips real HTML tags only, splits on the markup, and routes each segment to one of six buckets by regex. No model runs before this point, and it is why the model later sees sentences instead of documents. |
 | `compiler/baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without a model and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`. |
-| `compiler/llm.py` | The Apertus compiler, same signature. One guided-decoding call per condition-routed segment, constrained to a flat list of conditions, so the model cannot name a kind that does not exist. Runs vLLM offline in the compile image; `LIMITATIO_MODEL` overrides the weights. It builds its shell from `baseline.compile_block` and replaces `entry` only, so no model reads the payment or cross-reference prose. |
+| `compiler/llm.py` | The Apertus compiler, same signature. One schema-constrained call per unit, so the model cannot name a kind that does not exist. It builds its shell from `baseline.compile_block` and replaces `entry` only, so no model reads the payment or cross-reference prose. |
+| `compiler/remote.py` | The model backend: a hosted OpenAI-compatible endpoint, stdlib only, so the compiler needs neither torch nor vllm. Eight concurrent calls, retried on 429 and 5xx, falling back from `json_schema` to `json_object` if the server declines the schema. |
 | `compiler/eval.py` | The scoreboard both compilers are reported against. Prints the table, writes `EVAL.md`, exits non-zero on a rejected compile or a condition yield below 40 per cent, which is what makes it a CI gate. `limitatio-eval`. |
 | `spans.py` | The two guards. `verify()` finds any condition whose span is not a verbatim substring of the source, which catches invention. `coverage()` reports the share of condition text claimed by some span, which catches omission, and neither needs a label. |
 | `build.py` | Compiles every block, drops and counts any predicate with an unverifiable span rather than repairing it, writes the Delta table and the export. `limitatio-build`. |
@@ -174,7 +175,6 @@ api.py                   /check, /qualifying, /healthz
 | `tests/test_lake.py` | The two properties that justify a lakehouse table over a pair of JSON files: a changed rule becomes a new version with the superseded text still readable at its own version, and a delisting is detected. Plus the guard against a truncated pull emptying the table. |
 | `tests/test_boundary.py` | Asserts the dependency graph stays a line: serving never names the compiler or a model library, the compiler never names the serving package, the core reaches into neither, and neither distribution declares the other. The boundary is enforced, not just intended. |
 | `Dockerfile` | The serving image. No model, no weights, no credentials, no GPU. 300 MB. The only image: the compile half ships as a wheel. |
-| `slurm/predict.sbatch` | Runs a compiler over the annotated set on the D-INFK student cluster, with the three site quirks that cost a job each to find. |
 | `.github/workflows/` | `ci.yml` runs ruff, pytest and the eval gate. `refresh.yml` is a monthly cron that pulls, recompiles and opens a pull request if anything moved. |
 
 Four boundaries are worth defending if anyone asks. Segmentation is separate
@@ -422,16 +422,16 @@ docker build -t limitatio-serve .
 docker run -p 8000:8000 limitatio-serve
 ```
 
-Serving is the only thing that ships as an image. Compiling runs from the wheel,
-on a GitHub runner for the monthly refresh and on a GPU node for a model
-compiler, because the cluster that has the GPUs allows no container runtime at
-all: no Docker daemon, no sudo, and no setuid helpers for a rootless one. The
-lockfile is what pins the environment there.
+Serving is the only thing that ships as an image. Compiling runs from the
+wheel, on a GitHub runner for the monthly refresh and wherever the model is for
+a model compiler. A run is named rather than configured: `experiments.toml`
+holds one table per run, the predictions file records which table produced it,
+and a table that sets `base_url` runs against a hosted endpoint instead of
+loading weights, which needs neither a GPU nor the `model` extra.
 
 ```bash
-rsync -a --exclude .venv --exclude data ./ cluster:~/limitatio/
-ssh cluster 'cd limitatio && uv sync --all-extras'
-ssh cluster 'cd limitatio && sbatch slurm/predict.sbatch'
+LIMITATIO_RUN=api70b uv run limitatio-predict --compiler llm
+uv run limitatio-score eval/preds-api70b.json --against eval/preds-baseline.json
 ```
 
 ```bash
