@@ -14,6 +14,7 @@ quality signal the rejection count reports. Repairing it here would hide that.
 
 import functools
 import os
+import pathlib
 from typing import Annotated
 
 from limitatio_core.schema import AllOf, AnyCondition, Limitatio
@@ -23,7 +24,19 @@ from .. import segment
 from . import baseline
 
 MODEL = os.environ.get("LIMITATIO_MODEL", "swiss-ai/Apertus-8B-Instruct-2509")
-NAME = f"llm:{MODEL}"
+# The one per-experiment thing that would otherwise be baked into the image.
+# Point LIMITATIO_PROMPT at a file to try a variant without rebuilding; the
+# prompt's hash lands in the predictions file and in the MLflow run either way.
+PROMPT = os.environ.get("LIMITATIO_PROMPT")
+# A 70B in bf16 does not fit one GPU, so switching to one means splitting it
+# across however many the job was allocated. 1 is correct for the 8B.
+TP = int(os.environ.get("LIMITATIO_TP", "1"))
+# Apertus-8B in bf16 is ~16.1 GB and the student cluster caps a job at one
+# 15.9 GB card, so the weights have to be quantized to run there at all. fp8 is
+# native on Blackwell and halves them. It changes the numerics, so it is part of
+# the run's identity, not a detail: it lands in NAME and in the MLflow params.
+QUANT = os.environ.get("LIMITATIO_QUANT") or None
+NAME = f"llm:{MODEL}" + (f"+{QUANT}" if QUANT else "")
 
 
 class Extracted(BaseModel):
@@ -41,7 +54,7 @@ class Extracted(BaseModel):
 
 SCHEMA = Extracted.model_json_schema()
 
-SYSTEM = """You extract coverage conditions from one sentence of the Swiss \
+_DEFAULT_SYSTEM = """You extract coverage conditions from one sentence of the Swiss \
 Spezialitätenliste (German or French) and return JSON.
 
 The condition kinds, and the only thing each may mean:
@@ -85,11 +98,15 @@ Example output:
 ]}"""
 
 
+SYSTEM = pathlib.Path(PROMPT).read_text() if PROMPT else _DEFAULT_SYSTEM
+
+
 @functools.cache
 def _engine():
     from vllm import LLM
 
-    return LLM(model=MODEL, seed=0, max_model_len=4096)
+    return LLM(model=MODEL, seed=0, max_model_len=4096, tensor_parallel_size=TP,
+               quantization=QUANT, gpu_memory_utilization=0.92)
 
 
 @functools.cache
