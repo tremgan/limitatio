@@ -4,6 +4,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 mlruns/
+mlflow.db
+
+# Regenerable in one command, and MLflow keeps each run's copy.
+eval/preds-*.json
 .DS_Store
 
 # No data in the repo. Snapshots and the Delta tables live in the lake; the

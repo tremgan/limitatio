@@ -18,11 +18,16 @@ dependencies = [
 # The model backend. Installed in the compile container and on the cluster,
 # never in the serving container.
 model = ["vllm>=0.11"]
+# Run tracking for limitatio-score. The scheduled compile does not score, so
+# this stays out of the image.
+eval = ["mlflow>=3.0"]
 
 [project.scripts]
 limitatio-pull = "limitatio_compile.pull:main"
 limitatio-build = "limitatio_compile.build:main"
 limitatio-eval = "limitatio_compile.compiler.eval:main"
+limitatio-predict = "limitatio_compile.compiler.predict:main"
+limitatio-score = "limitatio_compile.compiler.score:main"
 
 [build-system]
 requires = ["hatchling"]

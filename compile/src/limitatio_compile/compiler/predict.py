@@ -1,0 +1,74 @@
+"""Run a compiler over the annotated set and write its predictions.
+
+Separate from scoring because this is the half that needs a GPU. Both compilers
+see exactly the same input, the condition-routed segments already stored in the
+annotation file, so no snapshot and no lake are needed here and the comparison
+is on identical text.
+"""
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import pathlib
+
+from . import baseline, llm
+
+GOLD = pathlib.Path("eval/gold.jsonl")
+
+
+def _segments(row: dict) -> list[str]:
+    return [s["text"] for s in row["segments"] if s["route"] == "condition"]
+
+
+def _dump(conds) -> list[dict]:
+    return [json.loads(c.model_dump_json()) for c in conds]
+
+
+def predict(rows: list[dict], compiler: str) -> list[dict]:
+    out = []
+    for r in rows:
+        segs = _segments(r)
+        if compiler == "llm":
+            entry = llm._entry(segs)
+            conds = entry.of if entry else []
+        else:
+            conds = [c for s in segs for c in baseline._conditions(s)]
+        out.append({"text_hash": r["text_hash"], "trademark": r["trademark"],
+                    "indication_code": r["indication_code"], "pred": _dump(conds)})
+    return out
+
+
+def meta(compiler: str, gold: pathlib.Path) -> dict:
+    """Everything needed to reproduce the run, in the file itself."""
+    m = {
+        "compiler": compiler,
+        "name": llm.NAME if compiler == "llm" else baseline.NAME,
+        "gold": str(gold),
+        "gold_sha256": hashlib.sha256(gold.read_bytes()).hexdigest()[:16],
+        "run_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+    }
+    if compiler == "llm":
+        m |= {"model": llm.MODEL, "temperature": 0, "seed": 0, "max_tokens": 512,
+              "prompt_sha256": hashlib.sha256(llm.SYSTEM.encode()).hexdigest()[:16]}
+    return m
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--compiler", choices=("baseline", "llm"), default="llm")
+    ap.add_argument("--gold", type=pathlib.Path, default=GOLD)
+    ap.add_argument("--out", type=pathlib.Path, default=None)
+    a = ap.parse_args()
+
+    rows = [json.loads(line) for line in a.gold.read_text().splitlines()]
+    m = meta(a.compiler, a.gold)
+    preds = predict(rows, a.compiler)
+    out = a.out or pathlib.Path(f"eval/preds-{m['name'].replace('/', '_').replace(':', '-')}.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"meta": m, "rows": preds}, ensure_ascii=False, indent=1) + "\n")
+    print(f"{len(preds)} blocks, {sum(len(p['pred']) for p in preds)} conditions -> {out}")
+
+
+if __name__ == "__main__":
+    main()
