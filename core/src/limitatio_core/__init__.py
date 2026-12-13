@@ -6,35 +6,22 @@ import time and both halves depend on this package, so it is the one place
 that runs before anything needs a variable.
 """
 
-import os
-import pathlib
+from dotenv import find_dotenv, load_dotenv
 
+#: Where the `.env` that was loaded came from, or "" if there was none. Worth
+#: recording: a run that reads the wrong file is worse than one that reads
+#: none, and `find_dotenv` searches upwards.
+DOTENV = find_dotenv(usecwd=True)
 
-def load_dotenv(path: str | os.PathLike = ".env") -> list[str]:
-    """Read KEY=value lines into the environment, returning the names set.
-
-    `setdefault`, never overwrite: a variable already in the environment was
-    put there deliberately -- by a job script, a container, or a one-off on
-    the command line -- and a file on disk should not win against it.
-
-    Deliberately not python-dotenv. Eight lines against a dependency in the
-    package that the serving image is built from, which is the one place worth
-    being strict about.
-    """
-    f = pathlib.Path(path)
-    if not f.is_file():
-        return []
-    done = []
-    for line in f.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, _, v = line.partition("=")
-        k, v = k.strip().removeprefix("export "), v.strip().strip("\"'")
-        if k:
-            os.environ.setdefault(k, v)
-            done.append(k)
-    return done
-
-
-load_dotenv()
+# `usecwd`, not the default: the default walks up from this file, which once
+# installed is site-packages. Searching from the working directory is what
+# makes `.env` in the project root mean the project.
+#
+# `override=False` is the default and the right one: a variable already in the
+# environment was put there deliberately -- by a job script, a container, or a
+# one-off on the command line -- and a file on disk should not beat it.
+#
+# `verbose=True` so a line python-dotenv cannot parse is reported. A malformed
+# `.env` otherwise fails as a missing variable much later, which is a bad way
+# to learn that a key was pasted without its name.
+load_dotenv(DOTENV, override=False, verbose=True)
