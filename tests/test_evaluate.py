@@ -2,7 +2,7 @@
 
 
 from limitatio import synth
-from limitatio.evaluate import evaluate, report
+from limitatio_core.evaluate import evaluate, report
 from limitatio_core.schema import Age, AllOf, AnyOf, Case, CombinationPartner, DoseCeiling
 
 A = Age(span="Erwachsenen", min_years=18)

@@ -1,0 +1,205 @@
+"""Score a compiler's predictions against the annotated set, and log the run.
+
+Two strictnesses, because they fail differently:
+
+  detection  the kind matches and the spans overlap -> did it notice the clause
+  exact      detection, plus the decoded fields and the polarity agree
+
+Intervals come from a cluster bootstrap over blocks, never over conditions:
+conditions inside one block share a text, a compiler pass and an annotator, so
+resampling them individually reports an interval that is too narrow.
+"""
+
+import argparse
+import json
+import pathlib
+import random
+import statistics
+from collections import Counter, defaultdict
+
+from limitatio_core.evaluate import report
+from limitatio_core.schema import AllOf, Case, Node
+from pydantic import TypeAdapter
+
+from .. import spans
+
+NODE = TypeAdapter(Node)
+GOLD = pathlib.Path("eval/gold.jsonl")
+CASES = pathlib.Path("eval/cases")
+
+
+def overlap(a: str, b: str) -> bool:
+    a, b = spans.norm(a), spans.norm(b)
+    return a in b or b in a
+
+
+def fields_agree(p: dict, g: dict) -> bool:
+    # Polarity is part of the claim, not a detail: asserting a drug must be
+    # co-administered when the text forbids it is the worst available error.
+    if bool(p.get("negated")) != bool(g.get("negated")):
+        return False
+    k = p["kind"]
+    if k == "age":
+        return p.get("min_years") == g.get("min_years") and p.get("max_years") == g.get("max_years")
+    if k == "line_of_therapy":
+        return p.get("min_line") == g.get("min_line") and p.get("max_line") == g.get("max_line")
+    if k == "dose_ceiling":
+        return abs((p.get("mg") or 0) - (g.get("mg") or 0)) < 1e-6 and p.get("per") == g.get("per")
+    if k == "combination_partner":
+        return (p.get("partner") or "").lower() == (g.get("partner") or "").lower()
+    if k == "severity":
+        return (p.get("level") or "").lower() == (g.get("level") or "").lower()
+    pa = {x.lower() for x in p.get("any_of") or []}
+    ga = {x.lower() for x in g.get("any_of") or []}
+    return bool(pa & ga) or any(x in y or y in x for x in pa for y in ga)
+
+
+def match(pred: list[dict], gold: list[dict], strict: bool) -> list[tuple[int, int]]:
+    """Greedy one-to-one inside a block. A gold condition is claimed once."""
+    used, pairs = set(), []
+    for i, p in enumerate(pred):
+        for j, g in enumerate(gold):
+            if j in used or p["kind"] != g["kind"] or not overlap(p["span"], g["span"]):
+                continue
+            if strict and not fields_agree(p, g):
+                continue
+            used.add(j)
+            pairs.append((i, j))
+            break
+    return pairs
+
+
+def _pr(tp: int, npred: int, ngold: int) -> tuple[float, float]:
+    return (tp / npred if npred else 0.0), (tp / ngold if ngold else 0.0)
+
+
+def _f1(p: float, r: float) -> float:
+    return 0.0 if p + r == 0 else 2 * p * r / (p + r)
+
+
+def bootstrap(per_block: list[tuple[int, int, int]], n: int = 10000, seed: int = 0) -> dict:
+    rnd = random.Random(seed)
+    ps, rs, fs = [], [], []
+    for _ in range(n):
+        s = [per_block[rnd.randrange(len(per_block))] for _ in per_block]
+        tp, npred, ngold = (sum(x[i] for x in s) for i in range(3))
+        if not npred or not ngold:
+            continue
+        p, r = tp / npred, tp / ngold
+        ps.append(p), rs.append(r), fs.append(_f1(p, r))
+    q = lambda v: (statistics.quantiles(v, n=40)[0], statistics.quantiles(v, n=40)[38])
+    lo_p, hi_p = q(ps)
+    lo_r, hi_r = q(rs)
+    lo_f, hi_f = q(fs)
+    return {"precision_lo": lo_p, "precision_hi": hi_p, "recall_lo": lo_r,
+            "recall_hi": hi_r, "f1_lo": lo_f, "f1_hi": hi_f}
+
+
+def conditions(pairs: list[tuple[list, list]], strict: bool) -> dict:
+    kind = defaultdict(lambda: [0, 0, 0])
+    per_block = []
+    for pred, gold in pairs:
+        m = match(pred, gold, strict)
+        for k, n in Counter(pred[i]["kind"] for i, _ in m).items():
+            kind[k][0] += n
+        for p in pred:
+            kind[p["kind"]][1] += 1
+        for g in gold:
+            kind[g["kind"]][2] += 1
+        per_block.append((len(m), len(pred), len(gold)))
+    tp, npred, ngold = (sum(v[i] for v in kind.values()) for i in range(3))
+    p, r = _pr(tp, npred, ngold)
+    return {"precision": p, "recall": r, "f1": _f1(p, r), "tp": tp,
+            "n_pred": npred, "n_gold": ngold, "by_kind": dict(kind),
+            **bootstrap(per_block)}
+
+
+def cases(by_hash: dict[str, list[dict]], d: pathlib.Path = CASES) -> dict:
+    """End-to-end: a case written from the prose against the compiled predicate.
+
+    A compiler that drops a clause reports `satisfied` on a case the text
+    refuses, which no span check can see. That count is the one to watch.
+    """
+    n = ok = false_pass = 0
+    for f in sorted(d.glob("*.json")):
+        c = json.loads(f.read_text())
+        pred = by_hash.get(c.get("text_hash") or "")
+        if pred is None:
+            continue
+        conds = [NODE.validate_python(x) for x in pred]
+        node = AllOf(of=conds) if conds else None
+        v = "satisfied" if node is None else report(node, Case(**c["case"]))["verdict"]
+        n += 1
+        ok += v == c["expected"]
+        false_pass += v == "satisfied" and c["expected"] != "satisfied"
+    return {"n": n, "agree": ok, "agreement": ok / n if n else 0.0, "false_pass": false_pass}
+
+
+def log(meta: dict, det: dict, exa: dict, case: dict, preds: pathlib.Path) -> str | None:
+    """One MLflow run per compiler. Skipped silently if mlflow is absent, so the
+    scorer still works on a cluster where it was not installed."""
+    try:
+        import mlflow
+    except ImportError:
+        return None
+    # No tracking URI is set here: MLflow 3 defaults to sqlite at ./mlflow.db,
+    # which needs no server and works on a cluster with no outbound network.
+    # MLFLOW_TRACKING_URI overrides it when a real server exists.
+    mlflow.set_experiment("limitatio-compile")
+    with mlflow.start_run(run_name=meta["name"]) as run:
+        mlflow.log_params(meta)
+        for label, m in (("detection", det), ("exact", exa)):
+            mlflow.log_metrics({f"{label}_{k}": v for k, v in m.items() if isinstance(v, (int, float))})
+            for kind, (tp, npred, ngold) in m["by_kind"].items():
+                p, r = _pr(tp, npred, ngold)
+                mlflow.log_metrics({f"{label}_{kind}_precision": p, f"{label}_{kind}_recall": r,
+                                    f"{label}_{kind}_n_gold": ngold})
+        mlflow.log_metrics({f"case_{k}": v for k, v in case.items()})
+        mlflow.log_artifact(str(preds))
+        return run.info.run_id
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("preds", type=pathlib.Path)
+    ap.add_argument("--gold", type=pathlib.Path, default=GOLD)
+    ap.add_argument("--no-mlflow", action="store_true")
+    a = ap.parse_args()
+
+    blob = json.loads(a.preds.read_text())
+    gold = {r["text_hash"]: r for r in (json.loads(x) for x in a.gold.read_text().splitlines())}
+    pairs, by_hash = [], {}
+    for row in blob["rows"]:
+        g = gold.get(row["text_hash"])
+        if g is None:
+            continue
+        pairs.append((row["pred"], g["conditions"]))
+        by_hash[row["text_hash"]] = row["pred"]
+
+    det = conditions(pairs, strict=False)
+    exa = conditions(pairs, strict=True)
+    cas = cases(by_hash)
+
+    print(f"{blob['meta']['name']}   {len(pairs)} blocks, "
+          f"{det['n_gold']} annotated conditions, {det['n_pred']} predicted\n")
+    for label, m in (("DETECTION", det), ("EXACT", exa)):
+        print(f"== {label}")
+        print(f"   precision {m['precision']:6.1%}  [{m['precision_lo']:.1%}, {m['precision_hi']:.1%}]")
+        print(f"   recall    {m['recall']:6.1%}  [{m['recall_lo']:.1%}, {m['recall_hi']:.1%}]")
+        print(f"   F1        {m['f1']:6.1%}  [{m['f1_lo']:.1%}, {m['f1_hi']:.1%}]")
+        print(f"   {'kind':22} {'tp':>3} {'pred':>5} {'gold':>5}   {'P':>6} {'R':>6}")
+        for k in sorted(m["by_kind"], key=lambda k: -m["by_kind"][k][2]):
+            tp, npred, ngold = m["by_kind"][k]
+            p, r = _pr(tp, npred, ngold)
+            print(f"   {k:22} {tp:3} {npred:5} {ngold:5}   {p:6.1%} {r:6.1%}")
+        print()
+    print(f"== CASES  {cas['agree']}/{cas['n']} agree with the prose "
+          f"({cas['agreement']:.0%}), {cas['false_pass']} silent approvals")
+
+    if not a.no_mlflow:
+        rid = log(blob["meta"], det, exa, cas, a.preds)
+        print(f"\nmlflow run {rid}" if rid else "\nmlflow not installed, nothing logged")
+
+
+if __name__ == "__main__":
+    main()
