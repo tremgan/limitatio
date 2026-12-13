@@ -162,13 +162,7 @@ _DEFAULT_SYSTEM = """You extract coverage conditions from one sentence of the Sw
 Spezialitätenliste (German or French) and return JSON.
 
 The condition kinds, and the only thing each may mean:
-- diagnosis: the disease the drug is reimbursed for. The value must name the \
-disease itself, with its noun. Words describing a stage or a course -- \
-rezidivierend, refraktär, metastasiert, fortgeschritten, schwer, \
-therapieresistent -- belong to that one diagnosis and are never a diagnosis \
-on their own: "rezidivierendem und/oder refraktärem Multiplem Myelom" is \
-one diagnosis of "multiples Myelom", not two of "rezidivierend" and \
-"refraktär".
+- diagnosis: the disease the drug is reimbursed for.
 - age: "Erwachsenen" is min_years 18; "Kindern ab N Jahren" is min_years N.
 - severity: a stated disease stage or grade.
 - line_of_therapy: "Erstlinien..." is min_line 1 and max_line 1; "ab zweiter \
@@ -194,9 +188,7 @@ from the input. Do not normalise, translate, shorten or re-case them.
 mehrere der folgenden", "oder", "entweder" -- return them inside one group: \
 {"kind": "any_of", "of": [ ...conditions... ]}. Listing them separately means \
 the patient must meet all of them at once, which is the opposite of what the \
-text says. A group holds conditions, never another group. An "oder" between \
-two adjectives in front of one noun is not a choice between conditions: it \
-describes one thing, and splitting it loses the noun that named it.
+text says. A group holds conditions, never another group.
 3. One condition per distinct claim. Do not restate a claim you have already \
 made in this sentence, and give the disease one diagnosis, not one per criterion.
 4. Return {"conditions": []} when the sentence states no condition a patient \
