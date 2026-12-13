@@ -1,18 +1,23 @@
 """Apertus compiler: the same seam as the baseline, with a model behind it.
 
-Runs offline in the compile image, never at request time. One guided-decoding
-call per condition-routed segment, constrained to the condition schema, so the model
-cannot name a condition kind that does not exist and cannot emit malformed
-JSON. Apertus is the choice because the weights, the training data and the
-licence are all nameable, which is what makes a compiled predicate defensible,
-and because the texts are German and French.
+Runs offline, never at request time. One schema-constrained call per unit, so
+the model cannot name a condition kind that does not exist. Apertus is the
+choice because the weights, the training data and the licence are all nameable,
+which is what makes a compiled predicate defensible, and because the texts are
+German and French.
+
+The model is reached over a hosted OpenAI-compatible endpoint rather than
+loaded locally, so this module needs no torch and no vllm. The constraint is
+therefore only as good as the endpoint's `response_format` support: where vLLM
+applied it to the logits with xgrammar and could not emit an invalid field, a
+server that declines the schema leaves the answer merely probably well-formed,
+which is what `_conditions` and its salvage already assume.
 
 Spans are not checked here. `build.compile_all` runs `spans.verify` and drops
 the whole predicate when a span is not verbatim in the source, which is the
 quality signal the rejection count reports. Repairing it here would hide that.
 """
 
-import functools
 import json
 import os
 import pathlib
@@ -60,18 +65,15 @@ def _flag(key: str) -> bool:
     return str(_opt(key, False)).strip().lower() in ("1", "true", "yes")
 
 
-MODEL = str(_opt("model", "swiss-ai/Apertus-8B-Instruct-2509"))
-# Set `base_url` to run against a hosted OpenAI-compatible endpoint instead of
-# loading weights locally. The 70B does not fit on the student cluster -- not
-# the disk, let alone the one 15.9 GB card -- so this is how it runs at all.
-BASE_URL = _opt("base_url") or None
+MODEL = str(_opt("model", "swiss-ai/apertus-v1.5-70b"))
+# The endpoint. Apertus runs hosted rather than locally: the 70B is ~140 GB in
+# bf16 and ~37 GB at 4 bits, which is more than the hardware to hand can hold,
+# and a full eval over the annotated set costs about a quarter of a dollar.
+BASE_URL = str(_opt("base_url", "https://api.publicai.co/v1"))
 # The one per-experiment thing that would otherwise be baked into the image.
 # Point `prompt` at a file to try a variant without rebuilding; the prompt's
 # hash lands in the predictions file and in the MLflow run either way.
 PROMPT = _opt("prompt") or None
-# A 70B in bf16 does not fit one GPU, so switching to one means splitting it
-# across however many the job was allocated. 1 is correct for the 8B.
-TP = int(_opt("tp", 1))
 # `point = true` makes the model point at the span instead of copying it.
 # 13 per cent of copied spans came back altered -- a typo, a German ss written
 # as the eszett Swiss German does not use, an invented <cite> tag, a changed
@@ -94,16 +96,9 @@ UNIT = str(_opt("unit", "clause"))
 # and at roughly 75 tokens a condition the 512 that was ample per clause
 # truncated the generation for every block over ~1500 characters. The prefix
 # before the cut is now salvaged, but a block whose conditions do not fit still
-# loses its tail, so the budget has to be set per unit. `ctx` only has to hold
-# the prompt plus `out`: the longest block is ~2700 tokens.
+# loses its tail, so the budget has to be set per unit.
 OUT = int(_opt("out", 2048))
-CTX = int(_opt("ctx", 8192))
-# Apertus-8B in bf16 is ~16.1 GB and the student cluster caps a job at one
-# 15.9 GB card, so the weights have to be quantized to run there at all. fp8 is
-# native on Blackwell and halves them. It changes the numerics, so it is part of
-# the run's identity, not a detail: it lands in NAME and in the MLflow params.
-QUANT = _opt("quant") or None
-NAME = f"llm:{MODEL}" + (f"+{QUANT}" if QUANT else "")
+NAME = f"llm:{MODEL}"
 
 
 Leaf = Annotated[AnyCondition, Field(discriminator="kind")]
@@ -260,30 +255,6 @@ def _slice(words: list[str], c) -> dict:
     return d | {"span": " ".join(words[lo : hi + 1])}
 
 
-@functools.cache
-def _engine():
-    from vllm import LLM
-
-    return LLM(model=MODEL, seed=0, max_model_len=CTX, tensor_parallel_size=TP,
-               quantization=QUANT, gpu_memory_utilization=0.92)
-
-
-@functools.cache
-def _params():
-    # The constraint is applied to the logits by xgrammar, so it does not depend
-    # on Apertus having been trained for tool use. `guided_json` is the
-    # deprecated spelling of this.
-    from vllm import SamplingParams
-    from vllm.sampling_params import StructuredOutputsParams
-
-    return SamplingParams(
-        temperature=0,
-        seed=0,
-        max_tokens=OUT,
-        structured_outputs=StructuredOutputsParams(json=SCHEMA),
-    )
-
-
 #: Answers that only parsed because the tail was dropped. Truncation is a
 #: quality signal, not a detail, so it is counted and reported rather than
 #: absorbed silently by the salvage below.
@@ -352,10 +323,7 @@ def _ask(units: list[str]) -> list[list]:
         return []
     shown = [number(u) if POINT else u for u in units]
     convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
-    if BASE_URL:
-        raw = remote.generate(convs, BASE_URL, MODEL, SCHEMA, OUT)
-    else:
-        raw = [o.outputs[0].text for o in _engine().chat(convs, _params())]
+    raw = remote.generate(convs, BASE_URL, MODEL, SCHEMA, OUT)
     return [_conditions(t, u.split()) for t, u in zip(raw, units, strict=True)]
 
 

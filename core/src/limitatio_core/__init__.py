@@ -14,7 +14,7 @@ def load_dotenv(path: str | os.PathLike = ".env") -> list[str]:
     """Read KEY=value lines into the environment, returning the names set.
 
     `setdefault`, never overwrite: a variable already in the environment was
-    put there deliberately -- by a SLURM script, a container, or a one-off on
+    put there deliberately -- by a job script, a container, or a one-off on
     the command line -- and a file on disk should not win against it.
 
     Deliberately not python-dotenv. Eight lines against a dependency in the

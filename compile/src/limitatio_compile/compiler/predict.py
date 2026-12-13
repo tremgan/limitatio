@@ -53,7 +53,7 @@ def meta(compiler: str, gold: pathlib.Path) -> dict:
         "run_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
     }
     if compiler == "llm":
-        m |= {"model": llm.MODEL, "tensor_parallel": llm.TP, "quantization": llm.QUANT or "none", "temperature": 0, "seed": 0, "max_tokens": llm.OUT, "max_model_len": llm.CTX,
+        m |= {"model": llm.MODEL, "endpoint": llm.BASE_URL, "temperature": 0, "seed": 0, "max_tokens": llm.OUT,
               "run": llm.RUN, "unit": llm.UNIT, "prompt": llm.PROMPT or "built-in",
               "prompt_sha256": hashlib.sha256(llm.SYSTEM.encode()).hexdigest()[:16]}
     return m
@@ -71,7 +71,7 @@ def main() -> None:
     if a.only:
         rows = [r for r in rows if a.only.lower() in r["trademark"].lower()]
     m = meta(a.compiler, a.gold)
-    # The resolved settings in the job log, so a SLURM output says which
+    # The resolved settings in the job log, so the output says which
     # [run.<name>] produced it without opening the predictions file.
     print(" ".join(f"{k}={v}" for k, v in m.items() if k != "gold_sha256"), flush=True)
     preds = predict(rows, a.compiler)

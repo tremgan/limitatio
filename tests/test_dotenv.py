@@ -17,7 +17,7 @@ def test_values_are_read(tmp_path, monkeypatch):
 
 
 def test_the_environment_wins(tmp_path, monkeypatch):
-    # a SLURM script or a container put it there deliberately
+    # a job script or a container put it there deliberately
     f = tmp_path / ".env"
     f.write_text("D_KEY=from-file\n")
     monkeypatch.setenv("D_KEY", "from-environment")

@@ -2,7 +2,7 @@
 
 Apertus-70B is ~140 GB in bf16 and ~37 GB at 4 bits, against a 22 GB home
 quota and 23 GB free on the only node with enough memory to hold it, so it
-cannot be run on the student cluster at all. It is hosted, and a full eval over
+is more than the hardware to hand can hold. It is hosted, and a full eval over
 the annotated set is about a quarter of a dollar, so the endpoint is the only
 way to answer whether the 8B's failures are its size.
 
