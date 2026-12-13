@@ -12,6 +12,8 @@ from typing import Any
 
 from limitatio_core.atc import default as atc
 from limitatio_core.schema import Case, Node, conditions
+from limitatio_core.vocab import severity as canon_severity
+from limitatio_core.vocab import specialty as canon_specialty
 
 Verdict = bool | None
 Trace = list[tuple[Any, Verdict]]
@@ -92,6 +94,23 @@ def _by_code(recorded: list[str], concepts: list[str]) -> bool:
     )
 
 
+def _within(got: str, want: str) -> bool:
+    """Is a canonical grade inside the required range?
+
+    "NYHA:II" against "NYHA:I-II" is satisfied; against "NYHA:III-IV" it is
+    not. Different scales never compare: NYHA II says nothing about ECOG.
+    """
+    (gs, _, gg), (ws, _, wg) = got.partition(":"), want.partition(":")
+    if gs != ws:
+        return False
+    order = ["0", "1", "2", "3", "4", "5", "A", "B", "C", "I", "II", "III", "IV", "V"]
+    lo, hi = (wg.split("-") + [wg.split("-")[-1]])[:2]
+    try:
+        return order.index(lo) <= order.index(gg.split("-")[0]) <= order.index(hi)
+    except ValueError:
+        return gg == wg
+
+
 def _leaf(node: Any, case: Case) -> Verdict:
     k = node.kind
     if k == "diagnosis":
@@ -103,7 +122,14 @@ def _leaf(node: Any, case: Case) -> Verdict:
             return False
         return not (node.max_years is not None and case.age_years > node.max_years)
     if k == "severity":
-        return None if case.severity is None else node.level.lower() in case.severity.lower()
+        if case.severity is None:
+            return None
+        # "NYHA III und IV" and "NYHA-Klasse III-IV" are the same requirement
+        # written two ways; a substring test says they are not.
+        want, got = canon_severity(node.level), canon_severity(case.severity)
+        if want and got:
+            return _within(got, want)
+        return node.level.lower() in case.severity.lower()
     if k == "line_of_therapy":
         if case.line_of_therapy is None:
             return None
@@ -129,6 +155,10 @@ def _leaf(node: Any, case: Case) -> Verdict:
     if k == "prescriber_specialty":
         if case.prescriber_specialty is None:
             return None
+        want = {t for v in node.any_of for t in canon_specialty(v)}
+        got = set(canon_specialty(case.prescriber_specialty))
+        if want and got:
+            return bool(want & got)
         return _contains([case.prescriber_specialty], node.any_of)
     if k == "risk_profile":
         return None if case.risk_profile is None else _contains([case.risk_profile], node.any_of)
