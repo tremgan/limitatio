@@ -1,0 +1,27 @@
+{
+  "name": "talzenna_prior_parp",
+  "trademark": "Talzenna",
+  "indication_code": "20978.01",
+  "text_hash": "642af890fa9c7651",
+  "expected": "violated",
+  "note": "'Es hat keine vorangehende Behandlung mit PARP-Inhibitoren stattgefunden.'",
+  "case": {
+    "age_years": 47,
+    "diagnosis": [
+      "Mammakarzinom"
+    ],
+    "prescriber_specialty": "Onkologie",
+    "prior_therapies": [
+      {
+        "name": "PARP-Inhibitoren",
+        "outcome": "failed"
+      },
+      {
+        "name": "Taxan",
+        "outcome": "failed"
+      }
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

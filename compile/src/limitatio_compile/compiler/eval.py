@@ -3,18 +3,22 @@
 Numbers that need no labels: span violations (must be zero), the share of
 blocks yielding a condition, and span coverage. The labelled comparison against
 eval/gold.jsonl goes here too once that file exists.
+
+Paths are relative to the working directory, like LIMITATIO_DATA, so this reads
+the same from a checkout and from the wheel in the compile container.
 """
 
 import argparse
 import pathlib
 from collections import Counter
 
-from proviso_compile import build, pull
+from .. import build, pull
 
-ROOT = pathlib.Path(__file__).parent.parent
+# The curated sample, so the gate runs in CI without calling the federal API.
+SAMPLE = pathlib.Path("tests/fixtures/sl-sample.json.gz")
 
 
-def main(snapshot: pathlib.Path) -> int:
+def run(snapshot: pathlib.Path) -> int:
     lims, stats = build.compile_all(pull.blocks(pull.load(snapshot)))
     withent = [x for x in lims if x.entry and x.entry.of]
     kinds = Counter(c.kind for x in withent for c in x.entry.of)
@@ -38,7 +42,7 @@ def main(snapshot: pathlib.Path) -> int:
     md += [f"| {k} | {v} |" for k, v in rows]
     md += ["", "## Conditions extracted by kind", "", "| kind | n |", "|---|---|"]
     md += [f"| {k} | {v} |" for k, v in kinds.most_common()]
-    (ROOT / "EVAL.md").write_text("\n".join(md) + "\n")
+    pathlib.Path("EVAL.md").write_text("\n".join(md) + "\n")
 
     for k, v in rows:
         print(f"{k:32} {v}")
@@ -53,20 +57,20 @@ def main(snapshot: pathlib.Path) -> int:
     return 0
 
 
-SAMPLE = ROOT / "tests" / "fixtures" / "sl-sample.json.gz"
-
-
 def _default_snapshot() -> pathlib.Path:
-    """A real pull if one is present, otherwise the curated sample, so the gate
-    runs in CI without calling the federal API."""
+    """A real pull if one is present, otherwise the sample."""
     try:
-        return pull.latest(ROOT / "data")
+        return pull.latest(pull.data_dir())
     except FileNotFoundError:
         return SAMPLE
 
 
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--snapshot", type=pathlib.Path, default=None)
     a = ap.parse_args()
-    raise SystemExit(main(a.snapshot or _default_snapshot()))
+    raise SystemExit(run(a.snapshot or _default_snapshot()))
+
+
+if __name__ == "__main__":
+    main()

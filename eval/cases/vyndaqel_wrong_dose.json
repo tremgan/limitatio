@@ -1,0 +1,20 @@
+{
+  "name": "vyndaqel_wrong_dose",
+  "trademark": "Vyndaqel",
+  "indication_code": "21057.01",
+  "text_hash": "77a3d7a0dc204ff7",
+  "expected": "violated",
+  "note": "80 mg daily, the 4x20mg schedule the block explicitly excludes from reimbursement; the covered dose is 61 mg daily.",
+  "case": {
+    "age_years": 71,
+    "diagnosis": [
+      "ATTR-CM"
+    ],
+    "severity": "NYHA II",
+    "planned_dose_mg": 80,
+    "planned_dose_per": "day",
+    "prescriber_specialty": "Kardiologie"
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

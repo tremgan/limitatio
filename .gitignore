@@ -10,3 +10,6 @@ mlruns/
 # serving export is build output. tests/fixtures/ is a 34 KB curated sample and
 # is deliberately tracked, since CI must not call the federal API.
 data/
+
+# Working context for Claude Code. Not part of the project.
+CLAUDE.md

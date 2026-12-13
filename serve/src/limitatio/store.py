@@ -7,20 +7,10 @@ is a deployment error, not something to fix by compiling at startup.
 import functools
 import gzip
 import json
-import os
 import pathlib
 
-from .schema import Limitatio
-
-
-def data_dir() -> pathlib.Path:
-    """Relative to the working directory, so an installed wheel behaves the
-    same as a checkout."""
-    return pathlib.Path(os.environ.get("PROVISO_DATA", "data"))
-
-
-def artifact_path(month: str) -> pathlib.Path:
-    return data_dir() / f"predicates-{month}.json.gz"
+from limitatio_core.paths import data_dir
+from limitatio_core.schema import Limitatio
 
 
 def latest_artifact(d: pathlib.Path | None = None) -> pathlib.Path:
@@ -28,7 +18,7 @@ def latest_artifact(d: pathlib.Path | None = None) -> pathlib.Path:
     files = sorted(d.glob("predicates-*.json.gz")) or sorted(d.glob("predicates-*.json"))
     if not files:
         raise FileNotFoundError(
-            f"no compiled predicates in {d}; run `proviso-build` from the compile package"
+            f"no compiled predicates in {d}; run `limitatio-build` from the compile package"
         )
     return files[-1]
 

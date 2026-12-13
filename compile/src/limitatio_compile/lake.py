@@ -8,7 +8,7 @@ plus time travel is the thing Delta is actually for.
 
 Written through delta-rs, so there is no Spark, no JVM and no cluster. The same
 code writes a local path for development and ADLS Gen2 in Azure, and Databricks
-reads the result. Set PROVISO_LAKE to an abfss:// URI to point it at storage.
+reads the result. Set LIMITATIO_LAKE to an abfss:// URI to point it at storage.
 
 The serving tier never reads this table. It consumes the export below, because
 a request-time query against a lakehouse would trade a guarantee for a network
@@ -25,8 +25,8 @@ import pathlib
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 from deltalake.exceptions import TableNotFoundError
-from proviso.schema import Limitatio
-from proviso.store import data_dir
+from limitatio_core.paths import data_dir
+from limitatio_core.schema import Limitatio
 
 TABLE = "predicates"
 RAW_TABLE = "sl_raw"
@@ -34,7 +34,7 @@ RAW_TABLE = "sl_raw"
 
 def lake_uri() -> str:
     """Local by default, so the project runs with no cloud account at all."""
-    return os.environ.get("PROVISO_LAKE", str(data_dir() / "lake"))
+    return os.environ.get("LIMITATIO_LAKE", str(data_dir() / "lake"))
 
 
 def table_uri(name: str = TABLE) -> str:
@@ -217,7 +217,7 @@ def changed_between(v_old: int, v_new: int, uri: str | None = None) -> list[dict
 
 
 def export(lims: list[Limitatio], path: pathlib.Path) -> pathlib.Path:
-    """The serving artifact: gzipped JSON, read by proviso.store.
+    """The serving artifact: gzipped JSON, read by limitatio.store.
 
     Derived from the table, never the other way round, and small enough that the
     serving image carries it rather than fetching it.

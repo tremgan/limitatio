@@ -1,0 +1,17 @@
+{
+  "name": "xenazine_wrong_specialty",
+  "trademark": "Xenazine",
+  "indication_code": "",
+  "text_hash": "61294fdfdde5804a",
+  "expected": "violated",
+  "note": "Prescribed by a general practitioner; the block requires an experienced neurologist.",
+  "case": {
+    "line_of_therapy": 2,
+    "diagnosis": [
+      "Chorea Huntington"
+    ],
+    "prescriber_specialty": "Allgemeine Innere Medizin"
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

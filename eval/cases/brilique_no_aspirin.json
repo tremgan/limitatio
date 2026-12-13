@@ -1,0 +1,16 @@
+{
+  "name": "brilique_no_aspirin",
+  "trademark": "Brilique",
+  "indication_code": "19458.01",
+  "text_hash": "2250de53ac6421d7",
+  "expected": "violated",
+  "note": "Ticagrelor without ASS; the block reimburses it only in combination.",
+  "case": {
+    "diagnosis": [
+      "akutes Koronarsyndrom"
+    ],
+    "combination_partners": []
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

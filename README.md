@@ -1,4 +1,4 @@
-# proviso
+# limitatio
 
 Swiss health insurance pays for a drug only when it is used inside the fine
 print attached to its listing, and stepping outside that fine print voids
@@ -13,8 +13,9 @@ Art. 71a-d KVV, whether they need to file one at all and what it has to contain.
 ## State
 
 The rule-based compiler and the whole evaluation path work on the live corpus.
-The LLM compiler is not written; it slots in behind `compile_block(block) ->
-Limitatio`, the signature `baseline.py` implements.
+The Apertus compiler is written and unmeasured: it sits behind the same
+`compile_block(block) -> Limitatio` seam, selected with `limitatio-build
+--compiler llm`, and the numbers below are still the baseline's.
 
 ```
 limitation blocks as served              4953
@@ -58,6 +59,12 @@ Two guards, because they fail differently.
   span, needs no labels. Low coverage means a dropped clause or legitimately
   non-conditional prose, so it ranks the blocks worth reading by hand.
 
+Negation is a flag on the condition rather than a `Not` node. Seven of fifty
+randomly sampled blocks negate a clause, "Keine vorherige systemische
+Behandlung" or "Ohne Therapie mit Checkpoint-Inhibitoren", and every one of
+them negates a single clause rather than a group. A flag keeps the schema the
+model is constrained to non-recursive, which a `Not` node would not.
+
 Three things stay out of the predicate. Stopping rules such as "abandon at week
 twelve if there is no response" are obligations after approval, not entry
 conditions. The prior-cost-approval requirement is a procedural flag. The price
@@ -66,13 +73,19 @@ by rule before anything tries to read them as patient criteria.
 
 ## The parts
 
-Two distributions in a uv workspace, two container images, and the seam between
-them is a file rather than an import.
+Three distributions in a uv workspace, two container images, and the seam
+between the halves is a file rather than an import.
 
 ```
-compile/  proviso-compile   pulls the SL, compiles prose to predicates, writes the artifact
-serve/    proviso           reads the artifact, evaluates a case, serves the API
+core/     limitatio-core      the predicate schema and the artifact paths. pydantic, nothing else
+compile/  limitatio-compile   pulls the SL, compiles prose to predicates, writes the artifact
+serve/    limitatio           reads the artifact, evaluates a case, serves the API
 ```
+
+The dependency graph is a line: both halves depend on the core and neither
+depends on the other. That is why the compile image carries no fastapi and the
+serving image carries no torch, and `tests/test_boundary.py` asserts it in both
+directions.
 
 ```
 SL JSON API
@@ -82,13 +95,13 @@ data/sl-YYYY-MM.json.gz
    │  segment.py         strip markup, split into segments, route by rule
    ▼
 segments tagged condition | obligation | payment | cost_approval | transmit | cross_ref
-   │  baseline.py        (later, the model compiler) conditions only
+   │  compiler/          baseline rules or Apertus, conditions only
    │  spans.py           verify every span, measure coverage
    │  build.py           reject an unverifiable compile, write the artifact
    ▼
    │  lake.py            MERGE into Delta, prune delistings, export
    ▼
-Delta table (local, or ADLS Gen2 via PROVISO_LAKE)   ◄── system of record
+Delta table (local, or ADLS Gen2 via LIMITATIO_LAKE)   ◄── system of record
    │                     time travel answers what changed between publications
    │                     and evaluates against the text in force on a date
    ▼
@@ -103,22 +116,30 @@ evaluate.py              satisfied | violated | unknown, with the spans for each
 api.py                   /check, /qualifying, /healthz
 ```
 
-### `compile/src/proviso_compile`
+### `core/src/limitatio_core`
 
 | module | what it does |
 |---|---|
-| `pull.py` | Pulls the Spezialitätenliste from the ePL API, writes a dated gzipped snapshot, and flattens the nested response to one record per limitation block with its product context. `proviso-pull`. |
+| `schema.py` | The nine condition types the live texts use, each with a `negated` flag, the `all_of` and `any_of` nodes, the three non-predicate buckets, and the `Case`. The contract both halves share, and the only thing they share. |
+| `paths.py` | Where snapshots and artifacts live, relative to the working directory. Shared because the compiler writes the name the serving tier reads, and the two must agree without importing each other. |
+
+### `compile/src/limitatio_compile`
+
+| module | what it does |
+|---|---|
+| `pull.py` | Pulls the Spezialitätenliste from the ePL API, writes a dated gzipped snapshot, and flattens the nested response to one record per limitation block with its product context. `limitatio-pull`. |
 | `segment.py` | The deterministic half of parsing. Strips real HTML tags only, splits on the markup, and routes each segment to one of six buckets by regex. No model runs before this point, and it is why the model later sees sentences instead of documents. |
-| `baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without a model and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`. |
+| `compiler/baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without a model and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`. |
+| `compiler/llm.py` | The Apertus compiler, same signature. One guided-decoding call per condition-routed segment, constrained to a flat list of conditions, so the model cannot name a kind that does not exist. Runs vLLM offline in the compile image; `LIMITATIO_MODEL` overrides the weights. It builds its shell from `baseline.compile_block` and replaces `entry` only, so no model reads the payment or cross-reference prose. |
+| `compiler/eval.py` | The scoreboard both compilers are reported against. Prints the table, writes `EVAL.md`, exits non-zero on a rejected compile or a condition yield below 40 per cent, which is what makes it a CI gate. `limitatio-eval`. |
 | `spans.py` | The two guards. `verify()` finds any condition whose span is not a verbatim substring of the source, which catches invention. `coverage()` reports the share of condition text claimed by some span, which catches omission, and neither needs a label. |
-| `build.py` | Compiles every block, drops and counts any predicate with an unverifiable span rather than repairing it, writes the Delta table and the export. `proviso-build`. |
+| `build.py` | Compiles every block, drops and counts any predicate with an unverifiable span rather than repairing it, writes the Delta table and the export. `limitatio-build`. |
 | `lake.py` | Delta Lake through delta-rs. `upsert_raw()` appends the publication's raw HTML to bronze. , so no Spark and no JVM. `upsert()` MERGEs on `(trademark, indication_code, text_hash)` and prunes rules absent from the publication, which is how a delisting is detected, refusing to prune if the source has shrunk below 80 per cent in case a pull half failed. `changed_between()` answers what moved between two publications by time travel. `export()` writes the gzipped artifact the serving tier reads. |
 
-### `serve/src/proviso`
+### `serve/src/limitatio`
 
 | module | what it does |
 |---|---|
-| `schema.py` | The nine leaf condition types the live texts use, the `all_of` and `any_of` nodes, the three non-predicate buckets, and the `Case`. The contract both distributions share, and the only thing they share. |
 | `store.py` | Loads the compiled artifact and indexes it by trademark. If the artifact is missing that is a deployment error, not something to fix by compiling at startup. |
 | `evaluate.py` | Kleene three-valued evaluation of a predicate against a case, plus `report()`, which returns the verdict together with the violated spans and the missing ones. |
 | `synth.py` | Builds satisfying, ablated and contradicted cases from a predicate, for the property test. It can only exercise the evaluator, since cases derived from a predicate are consistent with a misparse. |
@@ -128,10 +149,9 @@ api.py                   /check, /qualifying, /healthz
 
 | path | what it does |
 |---|---|
-| `eval/run.py` | Prints the scoreboard and writes `EVAL.md`. Exits non-zero on a rejected compile or a condition yield below 40 per cent, which is what makes it a CI gate. |
 | `eval/cases/` | Cases written by reading the prose. The only ones that test the compiler rather than the evaluator. |
 | `tests/test_lake.py` | The two properties that justify a lakehouse table over a pair of JSON files: a changed rule becomes a new version with the superseded text still readable at its own version, and a delisting is detected. Plus the guard against a truncated pull emptying the table. |
-| `tests/test_boundary.py` | Asserts the serving package never names the compiler or a model library, that importing the API loads no compile module, and that the serving distribution declares no compile dependency. The boundary is enforced, not just intended. |
+| `tests/test_boundary.py` | Asserts the dependency graph stays a line: serving never names the compiler or a model library, the compiler never names the serving package, the core reaches into neither, and neither distribution declares the other. The boundary is enforced, not just intended. |
 | `docker/serve.Dockerfile` | The serving image. No model, no weights, no credentials, no GPU. 300 MB. |
 | `docker/compile.Dockerfile` | The compile image. Pulls, compiles, writes the artifact to a mounted volume. Carries the commented line where the model backend lands. |
 | `.github/workflows/` | `ci.yml` runs ruff, pytest and the eval gate. `refresh.yml` is a monthly cron that pulls, recompiles and opens a pull request if anything moved. |
@@ -143,8 +163,9 @@ changed text and the other is a per request guarantee that has to be
 reproducible. The span rides on every condition rather than being discarded
 after parsing, because it is simultaneously the hallucination guard, the recall
 measure and the citation a physician needs. And the two halves are separate
-distributions because the compile image will carry vLLM and CUDA, which has no
-business on the machine that holds patient data.
+distributions over a shared core because the compile image will carry vLLM and
+CUDA, which has no business on the machine that holds patient data, while the
+serving image has no business carrying a schema it cannot agree on.
 
 ## One block, end to end
 
@@ -205,7 +226,7 @@ ever reads a document.
 ```
 
 **Stage 6, `_conditions()`,** on the three condition segments only. Segment [1]
-yields nothing, segment [0] yields one leaf, and segment [2] yields five:
+yields nothing, segment [0] yields one condition, and segment [2] yields five:
 
 ```json
 {"span": "maximale Dosierung von CABOMETYX beträgt 40 mg täglich", "kind": "dose_ceiling", "mg": 40.0, "per": "day"}
@@ -215,7 +236,7 @@ yields nothing, segment [0] yields one leaf, and segment [2] yields five:
 {"span": "intermediärem/ungünstigem Risikoprofil", "kind": "risk_profile", "any_of": ["intermediär", "ungünstig"]}
 ```
 
-**Stage 7,** the assembled `Limitatio`. `entry` is `all_of` over six leaves,
+**Stage 7,** the assembled `Limitatio`. `entry` is `all_of` over six conditions,
 plus the non-predicate buckets:
 
 ```json
@@ -286,7 +307,7 @@ calls the federal API.
 | `predicates` | Delta, silver | Compiled predicates, the system of record. MERGE on the rule identity so an unchanged Limitatio does not churn, pruned so a delisting surfaces, time travel so a superseded text stays readable at the date it applied. |
 | `predicates-YYYY-MM.json.gz` | build output | The serving export, 0.36 MB. Not committed, not in the lake, derived from silver. |
 
-Local path by default, ADLS Gen2 via `PROVISO_LAKE`, read from Databricks.
+Local path by default, ADLS Gen2 via `LIMITATIO_LAKE`, read from Databricks.
 
 Why a lakehouse for 2,255 rows, which is not scale: the questions that matter
 are what changed between two publications and which text was in force on a
@@ -342,30 +363,30 @@ forest.
 
 ```bash
 uv sync                                  # installs both workspace members
-uv run proviso-pull                      # SL -> data/sl-YYYY-MM.json.gz
-uv run proviso-build                      # -> Delta table + data/predicates-YYYY-MM.json.gz
+uv run limitatio-pull                      # SL -> data/sl-YYYY-MM.json.gz
+uv run limitatio-build                      # -> Delta table + data/predicates-YYYY-MM.json.gz
 uv run pytest -q
-uv run python eval/run.py                 # scoreboard, writes EVAL.md
-uv run uvicorn proviso.api:app --reload
+uv run limitatio-eval                      # scoreboard, writes EVAL.md
+uv run uvicorn limitatio.api:app --reload
 ```
 
-Snapshots and artifacts are found through `PROVISO_DATA`, defaulting to `data/`
+Snapshots and artifacts are found through `LIMITATIO_DATA`, defaulting to `data/`
 under the working directory, so an installed wheel behaves the same as a
 checkout.
 
 ```bash
-docker build -f docker/serve.Dockerfile   -t proviso-serve   .
-docker build -f docker/compile.Dockerfile -t proviso-compile .
+docker build -f docker/serve.Dockerfile   -t limitatio-serve   .
+docker build -f docker/compile.Dockerfile -t limitatio-compile .
 
-docker run -p 8000:8000 proviso-serve
-docker run --rm -v "$PWD/data:/app/data" proviso-compile
+docker run -p 8000:8000 limitatio-serve
+docker run --rm -v "$PWD/data:/app/data" limitatio-compile
 ```
 
 On a cluster with no Docker daemon, pull the compile image with Apptainer:
 
 ```bash
-apptainer pull proviso-compile.sif docker://ghcr.io/tremgan/proviso-compile:latest
-apptainer exec --nv proviso-compile.sif proviso-build
+apptainer pull limitatio-compile.sif docker://ghcr.io/tremgan/limitatio-compile:latest
+apptainer exec --nv limitatio-compile.sif limitatio-build
 ```
 
 ```bash
@@ -395,7 +416,7 @@ inside the exception; this says whether you are inside it.
 
 ## Not here yet
 
-- The LLM compiler behind `compile_block`.
+- A measured LLM compile. `compiler/llm.py` has never run against the corpus.
 - `eval/gold.jsonl`, hand-annotated predicates, and more cases in `eval/cases/`
   written from the prose rather than synthesised from a predicate.
 - Concept linking, mapping free text like "zielgerichtete Therapie gegen VEGF"

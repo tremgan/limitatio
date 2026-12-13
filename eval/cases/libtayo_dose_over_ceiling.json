@@ -1,0 +1,14 @@
+{
+  "name": "libtayo_dose_over_ceiling",
+  "trademark": "Libtayo",
+  "indication_code": "21100.XX",
+  "text_hash": "384560bd909a9a67",
+  "expected": "violated",
+  "note": "'Die Dosierung beträgt maximal 350 mg alle drei Wochen.' This is 500 mg.",
+  "case": {
+    "planned_dose_mg": 500,
+    "planned_dose_per": "administration"
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

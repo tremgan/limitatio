@@ -2,7 +2,7 @@
 
 import re
 
-from proviso.schema import Node, leaves
+from limitatio_core.schema import Node, conditions
 
 
 def norm(s: str) -> str:
@@ -18,7 +18,7 @@ def verify(node: Node, text: str) -> list[str]:
     compile should be rejected rather than repaired.
     """
     hay = norm(text)
-    return [leaf.span for leaf in leaves(node) if norm(leaf.span) not in hay]
+    return [cond.span for cond in conditions(node) if norm(cond.span) not in hay]
 
 
 def coverage(node: Node, text: str) -> float:
@@ -33,8 +33,8 @@ def coverage(node: Node, text: str) -> float:
     if not hay:
         return 0.0
     claimed = bytearray(len(hay))
-    for leaf in leaves(node):
-        needle = norm(leaf.span)
+    for cond in conditions(node):
+        needle = norm(cond.span)
         start = 0
         while needle and (i := hay.find(needle, start)) != -1:
             claimed[i : i + len(needle)] = b"\x01" * len(needle)

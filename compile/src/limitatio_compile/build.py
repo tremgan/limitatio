@@ -9,10 +9,11 @@ import argparse
 import pathlib
 import statistics
 
-from proviso.schema import Limitatio
-from proviso.store import artifact_path
+from limitatio_core.paths import artifact_path
+from limitatio_core.schema import Limitatio
 
-from . import baseline, lake, pull, segment, spans
+from . import lake, pull, segment, spans
+from .compiler import baseline, llm
 
 
 def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[list[Limitatio], dict]:
@@ -91,25 +92,28 @@ def condition_text(html: str) -> str:
     return " ".join(segment.split_routed(html).get("condition", []))
 
 
+COMPILERS = {"baseline": baseline, "llm": llm}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--snapshot", type=pathlib.Path, default=None)
     ap.add_argument("--out", type=pathlib.Path, default=None)
+    ap.add_argument("--compiler", choices=tuple(COMPILERS), default="baseline")
     ap.add_argument(
         "--no-lake", action="store_true", help="skip the Delta table, write only the export"
     )
     a = ap.parse_args()
+    mod = COMPILERS[a.compiler]
 
     snap = a.snapshot or pull.latest(pull.data_dir())
     month = snap.name.removeprefix("sl-").removesuffix(".json.gz")
     blocks = pull.blocks(pull.load(snap))
-    lims, stats = compile_all(blocks)
+    lims, stats = compile_all(blocks, compiler=mod.compile_block)
 
     if not a.no_lake:
         stats["raw_version"] = lake.upsert_raw(blocks, month=month)
-        stats["lake_version"] = lake.upsert(
-            lake.to_rows(lims, month=month, compiler="baseline")
-        )
+        stats["lake_version"] = lake.upsert(lake.to_rows(lims, month=month, compiler=mod.NAME))
         stats["lake_uri"] = lake.lake_uri()
 
     out = a.out or artifact_path(month)

@@ -1,0 +1,26 @@
+{
+  "name": "keytruda_tnbc_prior_checkpoint",
+  "trademark": "Keytruda",
+  "indication_code": "20416.23",
+  "text_hash": "374f2f42ff22ff4f",
+  "expected": "violated",
+  "note": "'Ohne Therapie mit Checkpoint-Inhibitoren innerhalb der letzten 12 Monate'. The patient had one, named by its class, so the negated clause fails.",
+  "case": {
+    "age_years": 52,
+    "diagnosis": [
+      "triple-negatives Mammakarzinom"
+    ],
+    "line_of_therapy": 1,
+    "combination_partners": [
+      "Chemotherapie"
+    ],
+    "prior_therapies": [
+      {
+        "name": "Checkpoint-Inhibitoren",
+        "outcome": "failed"
+      }
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

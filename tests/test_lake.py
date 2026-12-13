@@ -6,7 +6,7 @@ truncated pull cannot empty the table.
 
 import pytest
 from deltalake import DeltaTable
-from proviso_compile import build, lake
+from limitatio_compile import build, lake
 
 
 @pytest.fixture

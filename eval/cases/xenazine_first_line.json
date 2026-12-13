@@ -1,0 +1,17 @@
+{
+  "name": "xenazine_first_line",
+  "trademark": "Xenazine",
+  "indication_code": "",
+  "text_hash": "61294fdfdde5804a",
+  "expected": "violated",
+  "note": "First line, and the block is second-line only.",
+  "case": {
+    "line_of_therapy": 1,
+    "diagnosis": [
+      "Chorea Huntington"
+    ],
+    "prescriber_specialty": "Neurologie"
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

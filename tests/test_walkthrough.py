@@ -8,8 +8,8 @@ import json
 import pathlib
 
 import pytest
-from proviso.evaluate import report
-from proviso.schema import Case
+from limitatio.evaluate import report
+from limitatio_core.schema import Case
 
 FIX = pathlib.Path(__file__).parent.parent / "eval" / "cases" / "cabometyx_post_io.json"
 

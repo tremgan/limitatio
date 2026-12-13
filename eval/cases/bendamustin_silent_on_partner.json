@@ -1,0 +1,16 @@
+{
+  "name": "bendamustin_silent_on_partner",
+  "trademark": "Bendamustin Accord",
+  "indication_code": "",
+  "text_hash": "cb4dfee263a01438",
+  "expected": "unknown",
+  "note": "Says nothing about a combination partner, so the request is incomplete.",
+  "case": {
+    "diagnosis": [
+      "follikuläres Non-Hodgkin-Lymphom"
+    ],
+    "line_of_therapy": 1
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

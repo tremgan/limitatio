@@ -1,0 +1,26 @@
+{
+  "name": "keytruda_tnbc_prior_pembrolizumab_by_name",
+  "trademark": "Keytruda",
+  "indication_code": "20416.23",
+  "text_hash": "374f2f42ff22ff4f",
+  "expected": "violated",
+  "note": "Same patient, the drug named concretely instead of by class. A correct system must reach the same verdict; without concept linking the evaluator can only report unknown, which is safe but not yet right.",
+  "case": {
+    "age_years": 52,
+    "diagnosis": [
+      "triple-negatives Mammakarzinom"
+    ],
+    "line_of_therapy": 1,
+    "combination_partners": [
+      "Chemotherapie"
+    ],
+    "prior_therapies": [
+      {
+        "name": "Atezolizumab",
+        "outcome": "failed"
+      }
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}
