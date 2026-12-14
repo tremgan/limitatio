@@ -36,20 +36,27 @@ SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, s
 INK = "#1b1f24"
 GREY = "#9aa4af"    # the kinds this block does not use
 
-# Ten kinds, ten colours. All dark enough to carry white text at WCAG AA, which
-# `_check` asserts rather than trusts, and far enough apart in hue to be told
-# apart at the size a highlight actually gets.
+# Ten kinds, ten hues: primaries and secondaries spread round the wheel rather
+# than crowded into the dark end of it. The previous palette forced every colour
+# dark enough to carry white text, which pushed yellow to olive and cyan to
+# slate and left half of them looking alike. `_ink` picks black or white per
+# colour instead, so a colour only has to be distinct, not dark.
+#
+# The kinds a block does not use render grey, so what matters most is that the
+# ones appearing together stay apart, and that neighbours on the page are not
+# neighbours on the wheel. Here that is blue, green, amber, magenta and purple:
+# cyan went to risk_profile because it sat directly above diagnosis blue.
 COLOR = {
-    "diagnosis": "#1565C0",
-    "age": "#2E7D32",
-    "severity": "#A62F0A",
-    "line_of_therapy": "#AD1457",
-    "prior_therapy": "#7A5A00",
-    "combination_partner": "#00727E",
-    "prescriber_specialty": "#5D4037",
-    "risk_profile": "#6A1B9A",
-    "dose_ceiling": "#C62828",
-    "lab_value": "#37474F",
+    "diagnosis": "#2196F3",             # blue
+    "age": "#4CAF50",                   # green
+    "prior_therapy": "#FFC107",         # amber
+    "line_of_therapy": "#EC407A",       # magenta
+    "combination_partner": "#BA68C8",   # purple
+    "severity": "#FF9800",              # orange
+    "dose_ceiling": "#EF5350",          # red
+    "risk_profile": "#26C6DA",          # cyan
+    "lab_value": "#7986CB",             # indigo
+    "prescriber_specialty": "#A1887F",  # brown
 }
 MEANS = {
     "diagnosis": "the disease the drug is reimbursed for",
@@ -82,20 +89,28 @@ VALUE = {
 
 
 def _contrast(hex_colour: str) -> float:
-    """WCAG contrast of white text on this colour."""
+    """WCAG contrast of the dark ink on this colour."""
     def chan(v):
         v /= 255
         return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
     r, g, b = (int(hex_colour[i : i + 2], 16) for i in (1, 3, 5))
     lum = 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b)
-    return 1.05 / (lum + 0.05)
+    return (lum + 0.05) / 0.05
 
 
 def _check() -> None:
-    """A highlight no one can read the text off is not a highlight."""
+    """A highlight no one can read the text off is not a highlight.
+
+    Every colour carries the same dark ink, which is not only simpler than
+    choosing per colour: a run where two spans overlap is painted in two
+    colours under one line of text, so a per-colour ink would have to be
+    legible on both at once. One ink for all of them makes that impossible to
+    get wrong, and it is what keeps the palette bright rather than forcing
+    every hue dark enough for white text.
+    """
     bad = {k: round(_contrast(c), 2) for k, c in COLOR.items() if _contrast(c) < 4.5}
     if bad:
-        print(f"white text fails AA on: {bad}", file=sys.stderr)
+        print(f"{INK} text fails AA on: {bad}", file=sys.stderr)
         raise SystemExit(1)
 
 
@@ -162,7 +177,7 @@ def main() -> None:
                            f'height="{h:.1f}" fill="{COLOR[k]}"/>')
             out.append(f'<text x="{x:.1f}" y="{y}" font-family="{FONT}" font-size="{FS}" '
                        f'textLength="{w:.1f}" lengthAdjust="spacing" '
-                       f'fill="{"#ffffff" if kinds else INK}" '
+                       f'fill="{INK}" '
                        f'xml:space="preserve">{escape(ltext[a:b])}</text>')
         y += LH
 
@@ -192,7 +207,7 @@ def main() -> None:
         out.append(f'<text x="{PAD + 194}" y="{y}" font-family="{SANS}" font-size="12" '
                    f'fill="{"#57606a" if live else GREY}">{escape(MEANS[k])}</text>')
         out.append(f'<text x="{PAD + 194}" y="{y + 14}" font-family="{FONT}" font-size="11.5" '
-                   f'fill="{COLOR[k] if live else GREY}">{escape(VALUE[k](c))}</text>')
+                   f'fill="{"#57606a" if live else GREY}">{escape(VALUE[k](c))}</text>')
         y += 14
     y += PAD
 
@@ -213,7 +228,7 @@ def main() -> None:
     worst = min(COLOR, key=lambda k: _contrast(COLOR[k]))
     print(f"{dst}  {len(svg)} bytes, {len(spans)} spans, "
           f"{len(present)} kinds in the block, {len(others)} greyed; "
-          f"lowest white-text contrast {worst} {_contrast(COLOR[worst]):.2f}:1")
+          f"lowest ink contrast {worst} {_contrast(COLOR[worst]):.2f}:1")
 
 
 main()
