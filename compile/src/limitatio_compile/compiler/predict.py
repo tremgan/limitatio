@@ -7,6 +7,7 @@ is on identical text.
 """
 
 import argparse
+import concurrent.futures
 import datetime as dt
 import hashlib
 import json
@@ -29,24 +30,31 @@ def _dump(conds) -> list[dict]:
     return [json.loads(c.model_dump_json()) for c in conds]
 
 
+def _one_block(r: dict, compiler: str) -> dict:
+    segs = _segments(r)
+    if compiler == "llm":
+        # names the block for `llm._record`, so every answer this thread
+        # provokes is tagged without threading the hash through `_entry`
+        llm.set_block(r["text_hash"])
+        entry = llm._entry(segs)
+        conds = entry.of if entry else []
+    else:
+        conds = graded(dedupe(negate(split_partners(
+            [c for s in segs for c in baseline._conditions(s)]))))
+    return {"text_hash": r["text_hash"], "trademark": r["trademark"],
+            "indication_code": r["indication_code"], "pred": _dump(conds)}
+
+
 def predict(rows: list[dict], compiler: str) -> list[dict]:
-    out = []
-    for r in rows:
-        segs = _segments(r)
-        if compiler == "llm":
-            # which raw answers belong to this block, so an error in the
-            # predictions can be traced back to the answer it came from
-            first = len(llm.RAW)
-            entry = llm._entry(segs)
-            conds = entry.of if entry else []
-            for e in llm.RAW[first:]:
-                e["text_hash"] = r["text_hash"]
-        else:
-            conds = graded(dedupe(negate(split_partners(
-                [c for s in segs for c in baseline._conditions(s)]))))
-        out.append({"text_hash": r["text_hash"], "trademark": r["trademark"],
-                    "indication_code": r["indication_code"], "pred": _dump(conds)})
-    return out
+    """Blocks in parallel, answers in the order asked.
+
+    `executor.map` preserves order, so the predictions file does not depend on
+    which block happened to finish first.
+    """
+    if compiler != "llm" or llm.BLOCKS <= 1:
+        return [_one_block(r, compiler) for r in rows]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=llm.BLOCKS) as pool:
+        return list(pool.map(lambda r: _one_block(r, compiler), rows))
 
 
 def meta(compiler: str, gold: pathlib.Path) -> dict:
@@ -61,6 +69,7 @@ def meta(compiler: str, gold: pathlib.Path) -> dict:
     if compiler == "llm":
         m |= {"model": llm.MODEL, "endpoint": llm.BASE_URL, "temperature": 0, "seed": 0, "max_tokens": llm.OUT,
               "run": llm.RUN, "unit": llm.UNIT, "dx_block": llm.DX_BLOCK,
+              "backend": llm.BACKEND,
               "prompt": llm.PROMPT or "built-in",
               "prompt_sha256": hashlib.sha256(llm.SYSTEM.encode()).hexdigest()[:16]}
     return m
@@ -95,7 +104,10 @@ def main() -> None:
     # its own file because scoring never needs it and it is several times the
     # size, but without it no error can be attributed to a stage.
     if a.compiler == "llm" and llm.RAW:
-        raw_out = out.with_name(out.name.replace("preds-", "raw-", 1))
+        # `--out something.json` has no "preds-" to swap, and replacing
+        # nothing writes the answers straight over the predictions
+        raw_out = out.with_name(out.name.replace("preds-", "raw-", 1)
+                                if "preds-" in out.name else f"raw-{out.name}")
         raw_out.write_text(json.dumps({"meta": m, "answers": llm.RAW},
                                       ensure_ascii=False, indent=1) + "\n")
         print(f"{len(llm.RAW)} raw answers -> {raw_out}")

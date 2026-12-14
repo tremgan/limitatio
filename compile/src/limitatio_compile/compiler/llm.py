@@ -22,6 +22,7 @@ import json
 import os
 import pathlib
 import re
+import threading
 import tomllib
 from functools import reduce
 from operator import or_
@@ -108,6 +109,18 @@ UNIT = str(_opt("unit", "clause"))
 # before the cut is now salvaged, but a block whose conditions do not fit still
 # loses its tail, so the budget has to be set per unit.
 OUT = int(_opt("out", 2048))
+# Which client puts the request on the wire. "remote" is the hand-rolled
+# OpenAI call; "pydantic_ai" validates inside the agent and forces a named tool
+# call, which is the only shape this endpoint actually honours. Kept selectable
+# so the two can be scored against each other rather than swapped on faith.
+BACKEND = str(_opt("backend", "remote"))
+# The two concurrency knobs live together because only their product matters:
+# it is what the endpoint sees at once, and 429s start well before 64. BLOCKS
+# is the one worth widening -- `unit = "block"` makes a single call per block
+# and has nothing to overlap within it, which is why 100 serial round-trips
+# took 19 minutes against the clause runs' 3.
+BLOCKS = max(1, int(_opt("blocks", 4)))
+WORKERS = max(1, int(_opt("workers", 8)) // BLOCKS)
 NAME = f"llm:{MODEL}"
 
 
@@ -333,6 +346,22 @@ def _slice(words: list[str], c) -> dict:
 #: predictions file may be the model's, or may be something a guard introduced
 #: or failed to catch. Appended to, never cleared, so one run is one list.
 RAW: list[dict] = []
+#: Which block the call being made belongs to. Thread-local because blocks are
+#: compiled concurrently: `predict` sets it, `_record` reads it, and the answer
+#: lands tagged without either having to thread the hash through `_entry`.
+_CURRENT = threading.local()
+_RAW_LOCK = threading.Lock()
+
+
+def set_block(text_hash: str | None) -> None:
+    """Name the block whose calls follow, on this thread."""
+    _CURRENT.text_hash = text_hash
+
+
+def _record(entry: dict) -> None:
+    entry["text_hash"] = getattr(_CURRENT, "text_hash", None)
+    with _RAW_LOCK:
+        RAW.append(entry)
 
 #: Answers that only parsed because the tail was dropped. Truncation is a
 #: quality signal, not a detail, so it is counted and reported rather than
@@ -403,10 +432,18 @@ def _ask(units: list[str]) -> list[list]:
     if not units:
         return []
     shown = [number(u) if POINT else u for u in units]
+    if BACKEND == "pydantic_ai":
+        from . import agent as pai
+
+        got = pai.extract(shown, SYSTEM, Extracted, MODEL, BASE_URL, OUT,
+                          workers=WORKERS)
+        for u, (_, raw, usage) in zip(units, got, strict=True):
+            _record({"pass": "clause", "unit": u, "answer": raw, "usage": usage})
+        return [list(o.conditions) if o else [] for o, _, _ in got]
     convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
-    raw = remote.generate(convs, BASE_URL, MODEL, SCHEMA, OUT)
-    RAW.extend({"pass": "clause", "unit": u, "answer": t}
-               for u, t in zip(units, raw, strict=True))
+    raw = remote.generate(convs, BASE_URL, MODEL, SCHEMA, OUT, workers=WORKERS)
+    for u, t in zip(units, raw, strict=True):
+        _record({"pass": "clause", "unit": u, "answer": t})
     return [_conditions(t, u.split()) for t, u in zip(raw, units, strict=True)]
 
 
@@ -423,9 +460,16 @@ def _dx(segs: list[str]) -> list:
     text = "\n".join(segs).strip()
     if not DX_BLOCK or not text:
         return []
+    if BACKEND == "pydantic_ai":
+        from . import agent as pai
+
+        (out, raw, usage), = pai.extract([text], _DX_SYSTEM, DxExtracted,
+                                         MODEL, BASE_URL, OUT)
+        _record({"pass": "diagnosis", "unit": text, "answer": raw, "usage": usage})
+        return list(out.conditions) if out else []
     convs = [[{"role": "system", "content": _DX_SYSTEM}, {"role": "user", "content": text}]]
     raw = remote.generate(convs, BASE_URL, MODEL, DX_SCHEMA, OUT)
-    RAW.append({"pass": "diagnosis", "unit": text, "answer": raw[0]})
+    _record({"pass": "diagnosis", "unit": text, "answer": raw[0]})
     return _conditions(raw[0], model=DxExtracted)
 
 
@@ -447,6 +491,13 @@ def _entry(segs: list[str]):
     if UNIT == "block":
         # one call, the whole text, no tree to hang the answers on
         return _flat(_ask(segs), dx)
+    if UNIT == "routed":
+        # the router's filtering, but no splitting: everything it kept, joined
+        # into one call. Isolates the two halves of the clause pipeline, which
+        # change together everywhere else -- "block" is unrouted and unsplit,
+        # "clause" is routed and split, and only this says which of the two
+        # the recall depends on.
+        return _flat(_ask(["\n".join(segs)]) if segs else [], dx)
     if UNIT == "segment":
         return _flat(_ask(segs), dx)
 
