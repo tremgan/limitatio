@@ -6,8 +6,13 @@ __pycache__/
 mlruns/
 mlflow.db
 
-# Regenerable in one command, and MLflow keeps each run's copy.
+# Regenerable in one command, and MLflow keeps each run's copy. The raw
+# sidecars and the audit joins derive from these plus the gold set, and the
+# Label Studio tasks from both; only the labelling interface itself is kept.
 eval/preds-*.json
+eval/raw-*.json
+eval/audit-*.json
+eval/labelstudio/tasks.json
 
 # Derived from the snapshot by limitatio-atc, like any other build output.
 data/atc-drugs.json
@@ -18,8 +23,9 @@ data/atc-drugs.json
 # is deliberately tracked, since CI must not call the federal API.
 data/
 
-# Working context for Claude Code. Not part of the project.
+# Local editor and agent settings. Not part of the project.
 CLAUDE.md
+.claude/
 
 # Secrets and local settings. `.env.example` documents the names.
 .env

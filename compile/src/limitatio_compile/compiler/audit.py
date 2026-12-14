@@ -1,15 +1,9 @@
-"""One auditable record per model call: what went in, what came back, what
-survived, and what every stage after it did.
+"""One record per model call: the input, the raw answer, what validated, and
+what each guard stage did to it.
 
-The predictions file holds the end of a chain -- parse and salvage, then
-split_partners, negate, graded, dedupe -- so a wrong condition in it cannot be
-blamed on anything in particular. It may be the model's, or a guard may have
-introduced it, or a guard may simply have failed to catch it. This writes the
-whole chain out so each stage can be judged on its own.
-
-Nothing here calls a model. `_conditions` and every guard are pure, so the
-stages are replayed from the stored answers; running this again on the same
-run gives the same file.
+The predictions file holds only the end of that chain, so a wrong condition in
+it cannot be attributed. Replayed from stored answers -- the parse and the
+guards are pure, so this calls no model and is reproducible.
 
     limitatio-audit eval/preds-dx.json            # finds eval/raw-dx.json
 """

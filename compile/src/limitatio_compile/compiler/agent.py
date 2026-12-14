@@ -1,20 +1,12 @@
-"""Pydantic AI as the model backend, as an alternative to `remote.generate`.
+"""Pydantic AI as the model backend, alternative to `remote.generate`.
 
-Why it is worth a second backend at all: measured over the 50 annotated blocks,
-a quarter of the condition objects the model wrote never validated -- 29 of
-them omitted `any_of`, some named kinds the schema does not have. The endpoint
-accepts `response_format` with strict true and ignores it, and answers
-`json_object` with a 400, so nothing was constraining anything.
+The endpoint honours exactly one request shape: a tool call with the tool
+*named* in `tool_choice`. `tools` alone returns prose about calling it,
+`required` is ignored, and `response_format` is accepted and ignored. Pydantic
+AI sends `required` and asserts on anything else, so `NameTheTool` rewrites it
+below the library and above the socket.
 
-The one request shape it does honour is a tool call with the tool *named* in
-`tool_choice`. `tools` alone returns prose about calling the tool; `required`
-is silently ignored. Pydantic AI sends `required` and asserts on anything else,
-so `NameTheTool` rewrites it on the way out, under the library and above the
-socket. Everything else here is ordinary: one agent, one forced tool, the
-answer validated into the same `Extracted` the other backend parses by hand.
-
-Async because Pydantic AI is, and because `max_concurrency` then does what the
-thread pool did.
+Async because Pydantic AI is; `max_concurrency` replaces the thread pool.
 """
 
 import asyncio
