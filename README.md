@@ -37,13 +37,20 @@ and polarity agree too, and `safe` is the share of blocks where
 
 ```
                             det F1              exact F1          safe
-baseline  rules            40.6 [30.8, 49.5]   40.6 [30.8, 49.5]   6%
-Apertus-8B  per clause     45.9 [38.6, 53.8]   33.2 [26.1, 40.8]  30%
-Apertus-70B per clause     51.5 [43.8, 59.5]   39.6 [31.5, 48.0]  28%
-Apertus-70B + diagnosis    64.0 [57.8, 70.7]   52.8 [44.4, 61.0]  48%
-  unioned with the rules   67.1 [60.4, 74.2]   58.4 [48.7, 67.8]  48%
-  through Pydantic AI      58.5 [52.5, 65.7]   49.2 [42.0, 57.4]
+baseline  rules            40.6 [30.6, 49.5]   40.6 [30.6, 49.5]    0%
+Apertus-8B  per clause     45.9 [38.5, 53.8]   33.2 [25.9, 40.8]   26%
+Apertus-70B + diagnosis    61.4 [54.1, 70.0]   52.3 [43.5, 61.9]   49%
+  unioned with the rules   63.2 [55.3, 72.2]   55.7 [45.7, 66.5]   47%
+  through Pydantic AI      58.5 [52.5, 65.7]   49.2 [42.0, 57.4]   55%
 ```
+
+Every row is re-scored from a predictions file that loads under the current
+schema; `safe` counts the 47 blocks that have an annotated condition at all,
+not all 50, because a block with nothing to find is not evidence of finding
+everything. The `Apertus-70B per clause` row is absent for the same reason: its
+predictions predate `PriorTherapy.any_of` gaining a minimum length and no
+longer validate, so the +diagnosis comparison is quoted below from the paired
+run that produced it rather than recomputed.
 
 Two alternatives score worse and are kept as controls: the whole block instead
 of clauses, -19.4 recall and decaying with length, and the router without the
@@ -52,7 +59,8 @@ further 3.5 recall and 8.4 precision.
 
 Intervals are a cluster bootstrap over blocks, and two compilers are compared
 with a paired bootstrap on the difference rather than by eyeballing two
-overlapping intervals (`limitatio-score X --against Y`).
+overlapping intervals (`limitatio-score X --against Y`). `det` and `exact` come
+straight from `limitatio-score`; `safe` does not and is computed separately.
 
 ### What would make it useful
 
@@ -80,7 +88,7 @@ That arithmetic decides what the product can honestly claim.
 |---|---|---|---|
 | **Drafting aid** (the goal) | **≥ 90%** | **≥ 70%** | Surfaces the clauses and the missing facts; never asserts coverage. ~75% of blocks complete, so a reviewer verifies a list instead of re-reading the prose. Under ~0.7 extra conditions per block. |
 | **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and it is also where a tool stops being a drafting aid and starts being a medical device. |
-| **Today** (best measured) | 79.2% [72.4, 85.6] | 46.3% [40.0, 55.0] | 48% of blocks complete. Measured against an annotation that is itself missing about 124 conditions, so the true recall is lower. |
+| **Today** (highest recall: the Pydantic AI run) | 79.2% [72.4, 85.6] | 46.3% [40.0, 55.0] | 55% of blocks complete, the best of any run. Measured against an annotation that is itself missing about 124 conditions, so the true recall is lower. |
 
 Recall is the binding constraint: ~11 points short against ~24 for precision,
 but a missed condition is the error that costs coverage and an extra one only
@@ -128,9 +136,6 @@ emerald: it is a `line_of_therapy` -- at least two treatments before this, so
 this is third line -- and the opening of a `prior_therapy` that runs on through
 "inklusive Lenalidomid und einen Proteasom-Inhibitor" naming which drugs and
 demanding they failed. Neither reading is wrong and neither contains the other.
-Colouring the overlap itself was tried, and whether as a blend or as a split it
-either invented a third colour or cut a line through the middle of the
-letters.
 
 **A kind is not a tag on the text, it is a decode.** `erwachsenen Patienten`
 becomes `min_years 18`, `mindestens zwei Therapien` becomes `min_line 3`,
@@ -280,7 +285,7 @@ api.py                   /check, /qualifying, /healthz
 | `compiler/baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without a model and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`. |
 | `compiler/llm.py` | The Apertus compiler, same signature. One call per unit against the condition schema -- a constraint under local vLLM, only a validation filter against an endpoint that ignores `response_format`. It builds its shell from `baseline.compile_block` and replaces `entry` only, so no model reads the payment or cross-reference prose. The disease is a second call over the whole block with that one obligation, and `Diagnosis` is then absent from the clause pass's grammar rather than merely discouraged in its prompt. A run is a named table in `experiments.toml`. |
 | `compiler/remote.py` | One of two model backends: a hosted OpenAI-compatible endpoint through the official client, so the compiler needs neither torch nor vllm. Eight concurrent calls, retried on 429, 5xx and dropped connections. |
-| `compiler/agent.py` | The other backend, Pydantic AI. Validates inside the agent and forces a *named* tool call, the only request shape this endpoint honours. Schema adherence 75% -> 100%. Selected with `backend = "pydantic_ai"` in a run table. |
+| `compiler/agent.py` | The other backend, Pydantic AI. Validates inside the agent and forces a *named* tool call, the only request shape this endpoint honours. Schema adherence 74.5% -> 100%. Selected with `backend = "pydantic_ai"` in a run table. |
 | `annotate.py` | Builds a Label Studio project for reviewing the gold set: a labelling interface with one colour per kind and per-region fields that appear only for the kind selected, and tasks carrying the current labels beside the compiler's own output, so the work is reviewing a diff. `limitatio-annotate`. |
 | `compiler/audit.py` | One record per model call -- the input, the untouched answer, what validated, every guard stage replayed, the final predicate and the annotation. The parse and the guards are pure, so it rebuilds from stored answers with no model. `limitatio-audit`. |
 | `compiler/eval.py` | The scoreboard both compilers are reported against. Prints the table, writes `EVAL.md`, exits non-zero on a rejected compile or a condition yield below 40 per cent, which is what makes it a CI gate. `limitatio-eval`. |
@@ -306,17 +311,6 @@ api.py                   /check, /qualifying, /healthz
 | `tests/test_boundary.py` | Asserts the dependency graph stays a line: serving never names the compiler or a model library, the compiler never names the serving package, the core reaches into neither, and neither distribution declares the other. The boundary is enforced, not just intended. |
 | `Dockerfile` | The serving image. No model, no weights, no credentials, no GPU. 300 MB. The only image: the compile half ships as a wheel. |
 | `.github/workflows/` | `ci.yml` runs ruff, pytest and the eval gate. `refresh.yml` is a monthly cron that pulls, recompiles and opens a pull request if anything moved. |
-
-Four boundaries are worth defending if anyone asks. Segmentation is separate
-from extraction because markup is free and reliable while a model is neither.
-Compiling is separate from evaluating because one is an offline cost per
-changed text and the other is a per request guarantee that has to be
-reproducible. The span rides on every condition rather than being discarded
-after parsing, because it is simultaneously the hallucination guard, the recall
-measure and the citation a physician needs. And the two halves are separate
-distributions over a shared core because the compile image will carry vLLM and
-CUDA, which has no business on the machine that holds patient data, while the
-serving image has no business carrying a schema it cannot agree on.
 
 ## One block, end to end
 
@@ -447,23 +441,17 @@ three-valued logic.
 
 Open defects, in the order they are worth fixing.
 
-1. ~~Coverage uses the wrong denominator.~~ **Fixed.** It measured against the
-   whole block, including the refund paragraph and the cross-reference, which no
-   condition should ever claim. On this block that reads 14.29% against 56.47%
-   over condition-routed text. Corpus-wide the correction is smaller than this
-   block suggests, 7.6% to 10.3%, because most blocks carry no price-model
-   prose. `build.condition_text()` now supplies the denominator.
-2. **The bolded title routes as a condition.** Segment [0] is a heading and it
+1. **The bolded title routes as a condition.** Segment [0] is a heading and it
    produced a duplicate `combination_partner`. `titles()` already finds bold
    runs, but `route()` sees plain text by then and cannot tell.
-3. **`(mit Preismodell)` routes as a condition and fires nothing.** It is a
+2. **`(mit Preismodell)` routes as a condition and fires nothing.** It is a
    marker that should set a `price_model` flag, and since the API's structured
    `priceModel` field is null on every block, the prose is the only source and
    that information is currently dropped.
-4. **`cross_refs[0].partner` is empty.** The partner regex expects "in
+3. **`cross_refs[0].partner` is empty.** The partner regex expects "in
    Kombination mit X" and this segment says "mit dem Kombinationspartner
    Nivolumab", so the graph edge is recorded with no destination.
-5. **`1L` and `2L+` title abbreviations** are a separate vocabulary the
+4. **`1L` and `2L+` title abbreviations** are a separate vocabulary the
    line-of-therapy rules only partly cover. It did not matter here because
    segment [2] spells out `Erstlinienbehandlung`.
 
@@ -605,14 +593,10 @@ inside the exception; this says whether you are inside it.
 
 ## Not here yet
 
-- A gold set a *person* has reviewed, which is the only thing blocking every
-  number in **State**. A model-driven review has been done and is damning --
-  about 124 missing conditions against 144 present -- but the reviewers were
-  models too, so it is a defect list for a clinician to adjudicate, not a
-  replacement. `limitatio-annotate` sets that up. `eval/gold.json` holds 50
-  blocks and 144 conditions and `eval/cases/` 20 cases, all written from the
-  prose and all marked `reviewed: false`. A model compiler cannot be reported
-  against labels another model produced.
+- A gold set a *person* has reviewed, which blocks every number in **State**.
+  The review so far was itself model-driven, so it is a defect list for a
+  clinician to adjudicate, not a replacement; `limitatio-annotate` sets that up.
+  `eval/gold.json` and `eval/cases/` are all marked `reviewed: false`.
 - Closed value spaces for `prior_therapy` and `line_of_therapy`. `severity` and
   `prescriber_specialty` are closed against published vocabularies, which is
   what stops a kind absorbing whatever the schema forbids elsewhere; these two
