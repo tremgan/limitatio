@@ -99,27 +99,29 @@ on both columns and is the compiler of record.
 
 Ten condition kinds, and they are the whole contract: a compiler may say nothing
 else, because the schema the model is constrained to cannot express anything
-else. One real block, with each compiled condition highlighted in the colour of
-its kind. The five kinds this block does not use are greyed, with an example
-from elsewhere in the corpus.
+else. One real block, with each compiled condition tinted in the colour of its
+kind and ruled underneath it. The five kinds this block does not use are listed
+greyed out, named but with nothing parsed.
 
 ![A Spezialitätenliste limitation block with every compiled condition highlighted in the colour of its kind, and a legend giving each kind's meaning and decoded value](docs/condition-vocabulary.svg)
 
 Three things in that picture are the design rather than the illustration.
 
-**Every condition carries the characters it came from.** The highlight is the
+**Every condition carries the characters it came from.** The tint marks the
 `span`, stored on the condition and checked against the source: a span that is
 not a literal substring rejects the whole compile. It is the hallucination
 guard, the label-free recall measure and the citation a physician checks, which
 is why it rides along instead of being discarded after parsing.
 
-**A two-tone highlight is two conditions reading the same words differently.**
-"mindestens zwei Therapien" carries a `line_of_therapy` band over a
-`prior_therapy` one: at least two treatments before this, so this is third
-line, while the longer span running on through "inklusive Lenalidomid und einen
-Proteasom-Inhibitor" names which drugs and demands they failed. Neither reading
-is wrong and neither contains the other, so the span gets a band per condition
-rather than a colour picked between them.
+**Two stacked rules are two conditions reading the same words differently.**
+"mindestens zwei Therapien" takes a neutral tint and two rules, rose over
+emerald: it is a `line_of_therapy` -- at least two treatments before this, so
+this is third line -- and the opening of a `prior_therapy` that runs on through
+"inklusive Lenalidomid und einen Proteasom-Inhibitor" naming which drugs and
+demanding they failed. Neither reading is wrong and neither contains the other.
+Colouring the overlap itself was tried, and whether as a blend or as a split it
+either invented a third colour or cut a line through the middle of the
+letters.
 
 **A kind is not a tag on the text, it is a decode.** `erwachsenen Patienten`
 becomes `min_years 18`, `mindestens zwei Therapien` becomes `min_line 3`,
