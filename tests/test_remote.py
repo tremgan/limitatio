@@ -13,7 +13,13 @@ OK = json.dumps({"choices": [{"message": {"content": '{"conditions": []}'}}]}).e
 def serve(handler):
     """A throwaway endpoint on a free port. Threading, because the client sends
     eight requests at once and a single-threaded server resets them."""
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    # The default listen backlog is 5, and the client opens eight connections
+    # at once -- twenty in one of these tests -- so the kernel resets the rest
+    # and the failure looks like a client bug. It is not.
+    class Q(ThreadingHTTPServer):
+        request_queue_size = 128
+
+    srv = Q(("127.0.0.1", 0), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f"http://127.0.0.1:{srv.server_port}/v1"
 
@@ -87,6 +93,30 @@ def test_rate_limiting_is_retried(monkeypatch):
             self.rfile.read(int(self.headers["Content-Length"]))
             calls.append(1)
             reply(self, 429, b"slow down") if len(calls) < 3 else reply(self)
+
+    srv, url = serve(H)
+    got = ask(url)
+    srv.shutdown()
+    assert len(calls) == 3 and got == ['{"conditions": []}']
+
+
+def test_a_dropped_connection_is_retried(monkeypatch):
+    """The failure that cost a whole paid run. A dropped socket raises
+    RemoteDisconnected, which is a ConnectionResetError and a BadStatusLine and
+    therefore not a URLError, so it used to escape the retry loop entirely and
+    take all fifty blocks with it."""
+    monkeypatch.setenv(remote.KEY, "t")
+    calls = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            calls.append(1)
+            if len(calls) < 3:
+                self.close_connection = True   # answer nothing at all
+                return
+            reply(self)
 
     srv, url = serve(H)
     got = ask(url)

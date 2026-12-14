@@ -13,8 +13,10 @@ experiments.toml, which is committed.
 """
 
 import concurrent.futures
+import http.client
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -70,11 +72,20 @@ def _one(conv: list, base: str, model: str, schema: dict, out: int, key: str) ->
                 body["response_format"] = {"type": "json_object"}
                 continue
             if e.code in (429, 500, 502, 503, 529) and attempt < 3:
+                time.sleep(2**attempt)
                 continue
             raise RuntimeError(f"{e.code} from {base}: {detail}") from e
-        except (urllib.error.URLError, TimeoutError):
+        # RemoteDisconnected is a ConnectionResetError and a BadStatusLine, and
+        # neither is a URLError, so the endpoint dropping one connection used to
+        # escape every retry here and kill the whole run -- all 50 blocks of a
+        # paid eval, for one dead socket out of some 450. Retrying the transport
+        # is the whole point of this loop, so it catches the transport's own
+        # exceptions too.
+        except (urllib.error.URLError, TimeoutError, http.client.HTTPException,
+                ConnectionError, OSError):
             if attempt == 3:
                 raise
+            time.sleep(2**attempt)
     return ""
 
 
