@@ -42,14 +42,54 @@ Intervals are a cluster bootstrap over blocks, and two compilers are compared
 with a paired bootstrap on the difference rather than by eyeballing two
 overlapping intervals (`limitatio-score X --against Y`).
 
-Three findings shaped the current design. **Recall is the binding constraint:**
-at 2.88 conditions per block it compounds, so 80 per cent of blocks fully
-detected would need 92.5 per cent per-condition recall. **Model size does not
-buy recall** -- 70B against 8B on the same blocks moved precision +7.9
-[+2.2, +13.8] and recall -0.2 [-12.6, +11.6]. **Taking an obligation away from
-a call does:** asking for the disease in its own call instead of once per clause
-moved detection f1 +12.6 [+4.7, +21.6] and recall +11.4 [+1.3, +22.4], with
-diagnosis going from 47.8/44.9 to 83.0/89.8 precision/recall.
+### What would make it useful
+
+F1 is not the target, because the two errors are not worth the same. A **missed**
+condition becomes a confident wrong "covered" -- the one failure that could cost
+a patient their coverage. An **extra** condition becomes another `unknown`,
+which surfaces as one more fact the request has to document: an annoyance, and
+one a physician can dismiss at a glance. So recall is the safety metric and
+precision is the patience metric, and they get different bars.
+
+The unit that matters is the **block**, not the condition. A predicate is only
+safe if *every* condition in its block was caught, so at 2.88 annotated
+conditions per block, per-condition recall compounds:
+
+| blocks fully caught | per-condition recall needed |
+|---|---|
+| 50% | 78.6% |
+| 80% | 92.5% |
+| 90% | 96.4% |
+| 99% | 99.7% |
+
+That arithmetic decides what the product can honestly claim.
+
+| | recall | precision | what it can say |
+|---|---|---|---|
+| **Drafting aid** (the goal) | **≥ 90%** | **≥ 70%** | Surfaces the clauses and the missing facts; never asserts coverage. ~75% of blocks complete, so a reviewer verifies a list instead of re-reading the prose. Under ~0.7 extra conditions per block. |
+| **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and it is also where a tool stops being a drafting aid and starts being a medical device. |
+| **Today** (union + diagnosis) | 75.0% [69.3, 80.7] | 60.7% [51.7, 71.3] | 48% of blocks complete, 0.72 missed and 1.40 extra conditions per block. |
+
+Two readings follow. Recall is the binding constraint and is ~15 points short,
+while precision is ~9 short, which is why work aimed at recall is worth more
+than work aimed at precision even though precision is the lower number. And
+below roughly 80% recall more than half of blocks are missing something, so the
+user has to re-read the full text anyway and the tool has saved nothing -- that
+is the floor the current 75% is sitting just under, and crossing it is the next
+milestone that changes what the thing is for.
+
+Misses also cluster: at 75% recall, independent misses would leave 38% of blocks
+complete and the measured figure is 48%, so the gap is concentrated in fewer
+blocks than chance -- which is the shape you want, because it means a minority of
+blocks are the problem rather than every block being slightly wrong.
+
+Given that recall is what has to move, two findings shaped the current design.
+**Model size does not buy it** -- 70B against 8B on the same blocks moved
+precision +7.9 [+2.2, +13.8] and recall -0.2 [-12.6, +11.6], so 8.75x the
+parameters hallucinates less and reads no more. **Taking an obligation away
+from a call does:** asking for the disease in its own call instead of once per
+clause moved detection f1 +12.6 [+4.7, +21.6] and recall +11.4 [+1.3, +22.4],
+with diagnosis going from 47.8/44.9 to 83.0/89.8 precision/recall.
 
 The rules and the model fail in opposite directions -- the rules are precise and
 blind, the model complete and sloppy -- which is why the union of the two leads
