@@ -17,10 +17,10 @@ Art. 71a-d KVV, whether they need to file one at all and what it has to contain.
 ## State
 
 The rule-based compiler, the Apertus compiler and the whole evaluation path all
-work on the live corpus. Both sit behind the same `compile_block(block) ->
-Limitatio` seam, selected with `limitatio-build --compiler llm`, and the model
-runs against a hosted endpoint rather than local weights, so compiling needs
-neither a GPU nor the `model` extra.
+work on the live corpus. Both compilers sit behind the same
+`compile_block(block) -> Limitatio` seam, selected with `limitatio-build
+--compiler llm`, and the model runs against a hosted endpoint rather than local
+weights, so compiling needs neither a GPU nor the `model` extra.
 
 Scored against 50 blocks and 144 conditions in `eval/gold.json`, which a model
 wrote. **Read every number below through that:** the annotation is missing
@@ -82,30 +82,21 @@ That arithmetic decides what the product can honestly claim.
 | **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and it is also where a tool stops being a drafting aid and starts being a medical device. |
 | **Today** (best measured) | 79.2% [72.4, 85.6] | 46.3% [40.0, 55.0] | 48% of blocks complete. Measured against an annotation that is itself missing about 124 conditions, so the true recall is lower. |
 
-Two readings follow. Recall is the binding constraint and is ~15 points short,
-while precision is ~9 short, which is why work aimed at recall is worth more
-than work aimed at precision even though precision is the lower number. And
-below roughly 80% recall more than half of blocks are missing something, so the
-user has to re-read the full text anyway and the tool has saved nothing -- that
-is the floor the current 75% is sitting just under, and crossing it is the next
-milestone that changes what the thing is for.
+Recall is the binding constraint: ~11 points short against ~24 for precision,
+but a missed condition is the error that costs coverage and an extra one only
+costs a line of paperwork. Below roughly 80% recall more than half of blocks
+are missing something and the physician re-reads the prose anyway, which is the
+floor to clear.
 
-Misses also cluster: at 75% recall, independent misses would leave 38% of blocks
-complete and the measured figure is 48%, so the gap is concentrated in fewer
-blocks than chance -- which is the shape you want, because it means a minority of
-blocks are the problem rather than every block being slightly wrong.
+Two things that move recall, and one that does not. Model size does not: 70B
+against 8B moved precision +7.9 [+2.2, +13.8] and recall -0.2 [-12.6, +11.6].
+Taking an obligation off a call does -- asking for the disease in its own call
+rather than once per clause moved detection f1 +12.6 [+4.7, +21.6]. So does
+keeping the units small, which is what the two rejected controls above measure.
 
-Given that recall is what has to move, two findings shaped the current design.
-**Model size does not buy it** -- 70B against 8B on the same blocks moved
-precision +7.9 [+2.2, +13.8] and recall -0.2 [-12.6, +11.6], so 8.75x the
-parameters hallucinates less and reads no more. **Taking an obligation away
-from a call does:** asking for the disease in its own call instead of once per
-clause moved detection f1 +12.6 [+4.7, +21.6] and recall +11.4 [+1.3, +22.4],
-with diagnosis going from 47.8/44.9 to 83.0/89.8 precision/recall.
-
-The rules and the model fail in opposite directions -- the rules are precise and
+The rules and the model fail in opposite directions -- the rules precise and
 blind, the model complete and sloppy -- which is why the union of the two leads
-on both columns and is the compiler of record.
+on both columns.
 
 ## The vocabulary
 
@@ -115,9 +106,11 @@ local vLLM the schema also constrained the logits, so an invalid kind was
 unreachable; the hosted endpoint accepts `response_format` and ignores it, so
 that guarantee does not hold there and the schema is a filter after the fact
 rather than a constraint during. Measured over 50 blocks, a quarter of what the
-model wrote failed validation that way, including kinds that do not exist. One real block, with each compiled condition tinted in the colour of its
-kind and ruled underneath it. The five kinds this block does not use are listed
-greyed out, named but with nothing parsed.
+model wrote failed validation that way, including kinds that do not exist.
+
+One real block below, each compiled condition tinted in the colour of its kind
+and ruled underneath it. The five kinds this block does not use are greyed out,
+named but with nothing parsed.
 
 ![A Spezialitätenliste limitation block with every compiled condition highlighted in the colour of its kind, and a legend giving each kind's meaning and decoded value](docs/condition-vocabulary.svg)
 
@@ -478,7 +471,9 @@ Open defects, in the order they are worth fixing.
 
 **No data lives in this repository.** `data/` is ignored. The one tracked
 sample is `tests/fixtures/sl-sample.json.gz`, 34 KB, which exists so CI never
-calls the federal API.
+calls the federal API. Two snapshots predate the move to the lake and are still
+reachable in git history; they came from the open federal API, so nothing in
+them is confidential, and they cost a clone about 4 MB.
 
 | | where | why |
 |---|---|---|
@@ -573,6 +568,15 @@ uv run limitatio-score eval/preds-dx.json --against eval/preds-baseline.json
 
 `--against` is a paired bootstrap on the difference over the same blocks, which
 is the only comparison between two compilers worth reporting.
+
+```bash
+uv run limitatio-audit eval/preds-dx.json       # input, raw answer, each guard stage
+uv run limitatio-annotate --preds eval/preds-dx.json    # Label Studio project
+```
+
+The audit is what separates a model error from a post-processing one: the
+predictions file is the end of a chain, and a wrong condition in it could come
+from any link. It calls no model.
 
 ```bash
 curl -s localhost:8000/check -H 'content-type: application/json' -d @- <<'JSON'
