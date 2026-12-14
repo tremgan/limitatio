@@ -412,9 +412,9 @@ def _ask(units: list[str]) -> list[list]:
         from . import agent as pai
 
         got = pai.extract(shown, SYSTEM, Extracted, MODEL, BASE_URL, OUT)
-        RAW.extend({"pass": "clause", "unit": u, "answer": raw}
-                   for u, (_, raw) in zip(units, got, strict=True))
-        return [list(o.conditions) if o else [] for o, _ in got]
+        RAW.extend({"pass": "clause", "unit": u, "answer": raw, "usage": usage}
+                   for u, (_, raw, usage) in zip(units, got, strict=True))
+        return [list(o.conditions) if o else [] for o, _, _ in got]
     convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
     raw = remote.generate(convs, BASE_URL, MODEL, SCHEMA, OUT)
     RAW.extend({"pass": "clause", "unit": u, "answer": t}
@@ -438,8 +438,9 @@ def _dx(segs: list[str]) -> list:
     if BACKEND == "pydantic_ai":
         from . import agent as pai
 
-        (out, raw), = pai.extract([text], _DX_SYSTEM, DxExtracted, MODEL, BASE_URL, OUT)
-        RAW.append({"pass": "diagnosis", "unit": text, "answer": raw})
+        (out, raw, usage), = pai.extract([text], _DX_SYSTEM, DxExtracted,
+                                         MODEL, BASE_URL, OUT)
+        RAW.append({"pass": "diagnosis", "unit": text, "answer": raw, "usage": usage})
         return list(out.conditions) if out else []
     convs = [[{"role": "system", "content": _DX_SYSTEM}, {"role": "user", "content": text}]]
     raw = remote.generate(convs, BASE_URL, MODEL, DX_SCHEMA, OUT)

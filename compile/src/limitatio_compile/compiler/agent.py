@@ -90,7 +90,7 @@ def _raw(result) -> str:
     return ""
 
 
-async def _gather(units: list[str], agent, workers: int) -> list[tuple[object | None, str]]:
+async def _gather(units: list[str], agent, workers: int) -> list[tuple[object | None, str, dict]]:
     sem = asyncio.Semaphore(workers)
 
     async def one(unit: str):
@@ -99,15 +99,26 @@ async def _gather(units: list[str], agent, workers: int) -> list[tuple[object | 
                 r = await agent.run(unit)
             except Exception as e:  # noqa: BLE001
                 # a unit that never validates is one unit lost, not the run
-                return None, json.dumps({"error": f"{type(e).__name__}: {e}"})
-            return r.output, _raw(r)
+                return None, json.dumps({"error": f"{type(e).__name__}: {e}"}), {}
+            u = r.usage()
+            # `requests` above one means the answer failed validation and was
+            # asked again, which is the only thing this backend can cost extra
+            return r.output, _raw(r), {"requests": u.requests,
+                                       "input_tokens": u.input_tokens,
+                                       "output_tokens": u.output_tokens}
 
     return await asyncio.gather(*(one(u) for u in units))
 
 
 def extract(units: list[str], system: str, out_type, model: str, base: str,
-            out: int, workers: int = 8, retries: int = 2) -> list[tuple[object | None, str]]:
-    """Validated answers and their raw tool arguments, in the order asked."""
+            out: int, workers: int = 8,
+            retries: int = 2) -> list[tuple[object | None, str, dict]]:
+    """Validated answers, their raw tool arguments and what they cost.
+
+    Usage is returned rather than discarded because a retry is invisible
+    otherwise: the answer list is one entry per unit either way, and the only
+    sign that a unit was asked twice is `requests`.
+    """
     if not units:
         return []
 
