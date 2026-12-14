@@ -125,6 +125,29 @@ def _flatten(conds: list) -> list:
     return out
 
 
+def graded(conds: list) -> list:
+    """Drop a `severity` whose level names no grade the published scales know.
+
+    `severity` means a stated stage or grade, and its value space is closed by
+    the scales in `vocab`. Left open it becomes the kind the model reaches for
+    when it wants to say something the schema has no room for: taking
+    `diagnosis` out of the clause pass sent the disease straight into it, and
+    17 severities came back carrying `multiplem Myelom`, `metastasiert`,
+    `HR-positiv` and `rezidiviert oder refraktär` -- none of them a grade, none
+    of them matching an annotated condition. All five annotated severities pass
+    this filter and 15 of the 17 do not, so the vocabulary separates them
+    cleanly. The baseline emits none at all, so nothing it produces changes.
+
+    A vocabulary rather than a prompt rule, for the reason the closed value
+    spaces exist: an instruction competes with the span, and a value the
+    grammar cannot carry costs the model nothing.
+    """
+    from limitatio_core.vocab import severity as canon
+
+    return [c for c in conds
+            if getattr(c, "kind", None) != "severity" or canon(getattr(c, "level", "") or "")]
+
+
 def dedupe(conds: list) -> list:
     """Drop conditions that repeat a claim already made, keeping the first span.
 
