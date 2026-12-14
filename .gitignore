@@ -18,8 +18,9 @@ data/atc-drugs.json
 # is deliberately tracked, since CI must not call the federal API.
 data/
 
-# Working context for Claude Code. Not part of the project.
+# Local editor and agent settings. Not part of the project.
 CLAUDE.md
+.claude/
 
 # Secrets and local settings. `.env.example` documents the names.
 .env
