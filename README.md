@@ -91,16 +91,9 @@ one costs a line of paperwork.
 
 ## The vocabulary
 
-Ten condition kinds, and they are the whole contract — a compiler may say
-nothing else, because anything else fails validation and is dropped. Under local
-vLLM the schema also constrained the logits; the hosted endpoint accepts
-`response_format` and ignores it, so there the schema filters after the answer
-rather than constraining during it, and a quarter of what the model writes is
-dropped that way. Pydantic AI with a *named* tool call takes adherence from
-74.5% to 100%.
-
-One real block, each compiled condition tinted in the colour of its kind. The
-five kinds this block does not use are greyed out.
+Ten condition kinds, and they are the whole contract: a compiler may say nothing
+else. One real block below, each compiled condition tinted in the colour of its
+kind, with the five kinds this block does not use greyed out.
 
 ![A Spezialitätenliste limitation block with every compiled condition highlighted in the colour of its kind, and a legend giving each kind's meaning and decoded value](docs/condition-vocabulary.svg)
 
