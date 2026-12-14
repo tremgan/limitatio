@@ -3,13 +3,6 @@
 > In Switzerland, a **limitatio** (marked with an **L** in the Federal Office of
 > Public Health's Spezialitätenliste) is a condition or restriction on when
 > basic health insurance (OKP) covers a prescription medication.
->
-> <sub>Art. 52 KVG (SR 832.10) makes the obligation to pay reach only drugs on
-> the SL and used within their Limitierung. Art. 73 KVV (SR 832.102) is the
-> clause that lets the BAG attach one, and confines it to quantity or medical
-> indications. The practice, including the **L** marking, is set out in the
-> BAG's [Handbuch betreffend die
-> Spezialitätenliste](https://www.bag.admin.ch/dam/de/sd-web/eWqYyGMBwYb0/handbuch-betreffend-die-spezialitaetenliste-gueltig-ab-1-1-2025.pdf).</sub>
 
 Swiss health insurance pays for a drug only when it is used inside the fine
 print attached to its listing, and stepping outside that fine print voids
@@ -23,10 +16,84 @@ Art. 71a-d KVV, whether they need to file one at all and what it has to contain.
 
 ## State
 
-The rule-based compiler and the whole evaluation path work on the live corpus.
-The Apertus compiler is written and unmeasured: it sits behind the same
-`compile_block(block) -> Limitatio` seam, selected with `limitatio-build
---compiler llm`, and the numbers below are still the baseline's.
+The rule-based compiler, the Apertus compiler and the whole evaluation path all
+work on the live corpus. Both sit behind the same `compile_block(block) ->
+Limitatio` seam, selected with `limitatio-build --compiler llm`, and the model
+runs against a hosted endpoint rather than local weights, so compiling needs
+neither a GPU nor the `model` extra.
+
+Scored against 50 blocks and 144 conditions in `eval/gold.json` -- written by a
+model and **not yet reviewed by a human**, which is the main caveat on every
+number here. `det` scores whether the clause was noticed, `exact` whether the
+decoded fields and polarity agree too, and `safe` is the share of blocks where
+*every* annotated condition was found, since one miss is what becomes a wrong
+"covered":
+
+```
+                            det F1              exact F1          safe
+baseline  rules            40.6 [30.8, 49.5]   40.6 [30.8, 49.5]   6%
+Apertus-8B  per clause     45.9 [38.6, 53.8]   33.2 [26.1, 40.8]  30%
+Apertus-70B per clause     51.5 [43.8, 59.5]   39.6 [31.5, 48.0]  28%
+Apertus-70B + diagnosis    64.0 [57.8, 70.7]   52.8 [44.4, 61.0]  48%
+  unioned with the rules   67.1 [60.4, 74.2]   58.4 [48.7, 67.8]  48%
+```
+
+Intervals are a cluster bootstrap over blocks, and two compilers are compared
+with a paired bootstrap on the difference rather than by eyeballing two
+overlapping intervals (`limitatio-score X --against Y`).
+
+### What would make it useful
+
+F1 is not the target, because the two errors are not worth the same. A **missed**
+condition becomes a confident wrong "covered" -- the one failure that could cost
+a patient their coverage. An **extra** condition becomes another `unknown`,
+which surfaces as one more fact the request has to document: an annoyance, and
+one a physician can dismiss at a glance. So recall is the safety metric and
+precision is the patience metric, and they get different bars.
+
+The unit that matters is the **block**, not the condition. A predicate is only
+safe if *every* condition in its block was caught, so at 2.88 annotated
+conditions per block, per-condition recall compounds:
+
+| blocks fully caught | per-condition recall needed |
+|---|---|
+| 50% | 78.6% |
+| 80% | 92.5% |
+| 90% | 96.4% |
+| 99% | 99.7% |
+
+That arithmetic decides what the product can honestly claim.
+
+| | recall | precision | what it can say |
+|---|---|---|---|
+| **Drafting aid** (the goal) | **≥ 90%** | **≥ 70%** | Surfaces the clauses and the missing facts; never asserts coverage. ~75% of blocks complete, so a reviewer verifies a list instead of re-reading the prose. Under ~0.7 extra conditions per block. |
+| **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and it is also where a tool stops being a drafting aid and starts being a medical device. |
+| **Today** (union + diagnosis) | 75.0% [69.3, 80.7] | 60.7% [51.7, 71.3] | 48% of blocks complete, 0.72 missed and 1.40 extra conditions per block. |
+
+Two readings follow. Recall is the binding constraint and is ~15 points short,
+while precision is ~9 short, which is why work aimed at recall is worth more
+than work aimed at precision even though precision is the lower number. And
+below roughly 80% recall more than half of blocks are missing something, so the
+user has to re-read the full text anyway and the tool has saved nothing -- that
+is the floor the current 75% is sitting just under, and crossing it is the next
+milestone that changes what the thing is for.
+
+Misses also cluster: at 75% recall, independent misses would leave 38% of blocks
+complete and the measured figure is 48%, so the gap is concentrated in fewer
+blocks than chance -- which is the shape you want, because it means a minority of
+blocks are the problem rather than every block being slightly wrong.
+
+Given that recall is what has to move, two findings shaped the current design.
+**Model size does not buy it** -- 70B against 8B on the same blocks moved
+precision +7.9 [+2.2, +13.8] and recall -0.2 [-12.6, +11.6], so 8.75x the
+parameters hallucinates less and reads no more. **Taking an obligation away
+from a call does:** asking for the disease in its own call instead of once per
+clause moved detection f1 +12.6 [+4.7, +21.6] and recall +11.4 [+1.3, +22.4],
+with diagnosis going from 47.8/44.9 to 83.0/89.8 precision/recall.
+
+The rules and the model fail in opposite directions -- the rules are precise and
+blind, the model complete and sloppy -- which is why the union of the two leads
+on both columns and is the compiler of record.
 
 Apertus is the model because of what these texts are. They are Swiss
 administrative German and French, written in the register of federal ordinance
@@ -79,6 +146,16 @@ Two guards, because they fail differently.
 - **Recall.** Span coverage, the share of source characters claimed by some
   span, needs no labels. Low coverage means a dropped clause or legitimately
   non-conditional prose, so it ranks the blocks worth reading by hand.
+
+A kind with an open value space becomes the one the model reaches for when it
+wants to say something the schema has no room for. Taking `diagnosis` out of
+the per-clause pass sent the disease straight into `severity`, which was free
+text: 17 of them came back carrying `multiplem Myelom` and `HR-positiv`, none a
+grade. `severity` and `prescriber_specialty` are therefore closed against the
+published scales and specialty lists, and `compiler.graded` drops a value the
+vocabulary does not recognise. A vocabulary beats a prompt rule here, because an
+instruction competes with the span for the model's attention and a value the
+grammar cannot carry costs it nothing.
 
 Negation is a flag on the condition rather than a `Not` node. Seven of fifty
 randomly sampled blocks negate a clause, "Keine vorherige systemische
@@ -151,8 +228,8 @@ api.py                   /check, /qualifying, /healthz
 | `pull.py` | Pulls the Spezialitätenliste from the ePL API, writes a dated gzipped snapshot, and flattens the nested response to one record per limitation block with its product context. `limitatio-pull`. |
 | `segment.py` | The deterministic half of parsing. Strips real HTML tags only, splits on the markup, and routes each segment to one of six buckets by regex. No model runs before this point, and it is why the model later sees sentences instead of documents. |
 | `compiler/baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without a model and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`. |
-| `compiler/llm.py` | The Apertus compiler, same signature. One schema-constrained call per unit, so the model cannot name a kind that does not exist. It builds its shell from `baseline.compile_block` and replaces `entry` only, so no model reads the payment or cross-reference prose. |
-| `compiler/remote.py` | The model backend: a hosted OpenAI-compatible endpoint, stdlib only, so the compiler needs neither torch nor vllm. Eight concurrent calls, retried on 429 and 5xx, falling back from `json_schema` to `json_object` if the server declines the schema. |
+| `compiler/llm.py` | The Apertus compiler, same signature. One schema-constrained call per unit, so the model cannot name a kind that does not exist. It builds its shell from `baseline.compile_block` and replaces `entry` only, so no model reads the payment or cross-reference prose. The disease is a second call over the whole block with that one obligation, and `Diagnosis` is then absent from the clause pass's grammar rather than merely discouraged in its prompt. A run is a named table in `experiments.toml`. |
+| `compiler/remote.py` | The model backend: a hosted OpenAI-compatible endpoint, stdlib only, so the compiler needs neither torch nor vllm. Eight concurrent calls, falling back from `json_schema` to `json_object` if the server declines the schema, and retried with backoff on 429, 5xx and a dropped connection -- one closed socket out of ~450 calls once cost an entire run. |
 | `compiler/eval.py` | The scoreboard both compilers are reported against. Prints the table, writes `EVAL.md`, exits non-zero on a rejected compile or a condition yield below 40 per cent, which is what makes it a CI gate. `limitatio-eval`. |
 | `spans.py` | The two guards. `verify()` finds any condition whose span is not a verbatim substring of the source, which catches invention. `coverage()` reports the share of condition text claimed by some span, which catches omission, and neither needs a label. |
 | `build.py` | Compiles every block, drops and counts any predicate with an unverifiable span rather than repairing it, writes the Delta table and the export. `limitatio-build`. |
@@ -430,9 +507,12 @@ and a table that sets `base_url` runs against a hosted endpoint instead of
 loading weights, which needs neither a GPU nor the `model` extra.
 
 ```bash
-LIMITATIO_RUN=api70b uv run limitatio-predict --compiler llm
-uv run limitatio-score eval/preds-api70b.json --against eval/preds-baseline.json
+LIMITATIO_RUN=dx uv run limitatio-predict --compiler llm      # 70B, diagnosis per block
+uv run limitatio-score eval/preds-dx.json --against eval/preds-baseline.json
 ```
+
+`--against` is a paired bootstrap on the difference over the same blocks, which
+is the only comparison between two compilers worth reporting.
 
 ```bash
 curl -s localhost:8000/check -H 'content-type: application/json' -d @- <<'JSON'
@@ -461,11 +541,19 @@ inside the exception; this says whether you are inside it.
 
 ## Not here yet
 
-- A measured LLM compile. `compiler/llm.py` has never run against the corpus.
-- A reviewed gold set. `eval/gold.jsonl` holds 50 blocks and `eval/cases/` 20
-  cases, both written from the prose, and both marked `reviewed: false` because
-  a model wrote them. They size the gap and dry-run the scorer; a model
-  compiler cannot be reported against labels another model produced.
+- A reviewed gold set, which is now the only thing blocking every number in
+  **State**. `eval/gold.json` holds 50 blocks and 144 conditions, `eval/cases/`
+  20 cases, all written from the prose and all marked `reviewed: false` because
+  a model wrote them. A model compiler cannot be reported against labels
+  another model produced, and at least one disagreement is known to be the
+  annotation's rather than the compiler's: a bare indication title names a
+  disease, and whether that is an *entry condition* is a clinical call, worth 8
+  of 27 apparent diagnosis misses.
+- Closed value spaces for `prior_therapy` and `line_of_therapy`. `severity` and
+  `prescriber_specialty` are closed against published vocabularies, which is
+  what stops a kind absorbing whatever the schema forbids elsewhere; these two
+  are still open and are the weakest kinds left, at 20.7 and 31.6 per cent
+  precision.
 - Concept linking, mapping free text like "zielgerichtete Therapie gegen VEGF"
   onto ATC codes from the `/filters` endpoint. This is the weakest part of the
   design: a wrong mapping yields a confidently wrong verdict with a perfectly
@@ -473,3 +561,15 @@ inside the exception; this says whether you are inside it.
 - No database. 2,255 records over 1,600 distinct texts fit in memory and the
   inverted query is a linear scan. Revisit if the predicate table outgrows a
   process.
+
+---
+
+<sub>**Legal basis.** Art. 52 KVG (SR 832.10) makes the obligation to pay reach
+only drugs on the SL and used within their Limitierung. Art. 73 KVV
+(SR 832.102) is the clause that lets the BAG attach one, and confines it to
+quantity or medical indications. The practice, including the **L** marking, is
+set out in the BAG's [Handbuch betreffend die
+Spezialitätenliste](https://www.bag.admin.ch/dam/de/sd-web/eWqYyGMBwYb0/handbuch-betreffend-die-spezialitaetenliste-gueltig-ab-1-1-2025.pdf).
+Art. 71a-d KVV govern cost-coverage requests outside a Limitierung; Art. 38b
+KLV assigns the benefit assessment to the Vertrauensarzt, which this
+deliberately does not touch.</sub>

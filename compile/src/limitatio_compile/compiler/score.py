@@ -13,11 +13,11 @@ resampling them individually reports an interval that is too narrow.
 import argparse
 import json
 import pathlib
-import random
 import re
-import statistics
 from collections import Counter, defaultdict
 
+import numpy as np
+import scipy.stats
 from limitatio_core.evaluate import report
 from limitatio_core.schema import AllOf, Case, Node
 from pydantic import TypeAdapter
@@ -107,7 +107,14 @@ def _loose(a: str | None, b: str | None) -> bool:
 
 
 def match(pred: list[dict], gold: list[dict], strict: bool) -> list[tuple[int, int]]:
-    """Greedy one-to-one inside a block. A gold condition is claimed once."""
+    """Greedy one-to-one inside a block. A gold condition is claimed once.
+
+    Greedy and not `scipy.optimize.linear_sum_assignment`, which solves this
+    optimally: measured over every run on the annotated set, both strictnesses,
+    the two agree on every block and every count. Building a cost matrix to get
+    the same answer is more code, so the loop stays until a block is found where
+    it loses a pair.
+    """
     used, pairs = set(), []
     for i, p in enumerate(pred):
         for j, g in enumerate(gold):
@@ -129,22 +136,48 @@ def _f1(p: float, r: float) -> float:
     return 0.0 if p + r == 0 else 2 * p * r / (p + r)
 
 
+def _div(a, b):
+    """a / b, with 0 where b is 0. A resample can miss every predicted
+    condition, and that draw is a precision of zero, not a nan to drop."""
+    return np.divide(a, b, out=np.zeros_like(a, dtype=float), where=b > 0)
+
+
+def _metrics(tp, npred, ngold, axis):
+    """Micro-averaged precision, recall and F1 from counts summed over blocks.
+
+    The statistic is a ratio of sums, not a mean of ratios: a block with ten
+    conditions should weigh ten times one with a single condition.
+    """
+    tp, npred, ngold = (np.sum(x, axis=axis) for x in (tp, npred, ngold))
+    p, r = _div(tp, npred), _div(tp, ngold)
+    return p, r, _div(2 * p * r, p + r)
+
+
+#: Which of `_metrics` each name selects, for the one-statistic-per-call that
+#: `scipy.stats.bootstrap` expects.
+_PICK = {"precision": 0, "recall": 1, "f1": 2}
+
+
 def bootstrap(per_block: list[tuple[int, int, int]], n: int = 10000, seed: int = 0) -> dict:
-    rnd = random.Random(seed)
-    ps, rs, fs = [], [], []
-    for _ in range(n):
-        s = [per_block[rnd.randrange(len(per_block))] for _ in per_block]
-        tp, npred, ngold = (sum(x[i] for x in s) for i in range(3))
-        if not npred or not ngold:
-            continue
-        p, r = tp / npred, tp / ngold
-        ps.append(p), rs.append(r), fs.append(_f1(p, r))
-    q = lambda v: (statistics.quantiles(v, n=40)[0], statistics.quantiles(v, n=40)[38])
-    lo_p, hi_p = q(ps)
-    lo_r, hi_r = q(rs)
-    lo_f, hi_f = q(fs)
-    return {"precision_lo": lo_p, "precision_hi": hi_p, "recall_lo": lo_r,
-            "recall_hi": hi_r, "f1_lo": lo_f, "f1_hi": hi_f}
+    """Percentile intervals from a cluster bootstrap over blocks.
+
+    `paired=True` is what makes it a *cluster* bootstrap: scipy resamples one
+    set of block indices and applies it to all three count arrays, so a block
+    enters a draw with its true positives, its predictions and its labels
+    together. Resampling conditions individually would report an interval that
+    is too narrow, since conditions inside one block share a text, a compiler
+    pass and an annotator.
+    """
+    data = tuple(np.asarray(c, dtype=float) for c in zip(*per_block, strict=True))
+    out = {}
+    for name, i in _PICK.items():
+        ci = scipy.stats.bootstrap(
+            data, lambda *d, axis, _i=i: _metrics(*d, axis=axis)[_i],
+            paired=True, vectorized=True, n_resamples=n, method="percentile",
+            confidence_level=0.95, rng=np.random.default_rng(seed),
+        ).confidence_interval
+        out[f"{name}_lo"], out[f"{name}_hi"] = ci.low, ci.high
+    return out
 
 
 def flat(preds: list[dict]) -> list[dict]:
@@ -169,25 +202,26 @@ def paired(a: list[tuple[list, list]], b: list[tuple[list, list]], strict: bool,
     rows = []
     for (pa, g), (pb, _) in zip(a, b, strict=True):
         ma, mb = match(pa, g, strict), match(pb, g, strict)
-        rows.append(((len(ma), len(pa), len(g)), (len(mb), len(pb), len(g))))
+        rows.append((len(ma), len(pa), len(g), len(mb), len(pb), len(g)))
 
-    rnd = random.Random(seed)
-    diffs = {"precision": [], "recall": [], "f1": []}
-    for _ in range(n):
-        draw = [rows[rnd.randrange(len(rows))] for _ in rows]
-        out = []
-        for side in (0, 1):
-            tp, npred, ngold = (sum(r[side][i] for r in draw) for i in range(3))
-            p, r = _pr(tp, npred, ngold)
-            out.append((p, r, _f1(p, r)))
-        for i, k in enumerate(("precision", "recall", "f1")):
-            diffs[k].append(out[1][i] - out[0][i])
+    data = tuple(np.asarray(c, dtype=float) for c in zip(*rows, strict=True))
+
+    def delta(*d, axis, _i):
+        """b's metric minus a's, inside one draw."""
+        return _metrics(*d[3:], axis=axis)[_i] - _metrics(*d[:3], axis=axis)[_i]
 
     res = {}
-    for k, v in diffs.items():
-        lo, hi = statistics.quantiles(v, n=40)[0], statistics.quantiles(v, n=40)[38]
-        res[k] = {"delta": statistics.mean(v), "lo": lo, "hi": hi,
-                  "decisive": lo > 0 or hi < 0}
+    for name, i in _PICK.items():
+        boot = scipy.stats.bootstrap(
+            data, lambda *d, axis, _i=i: delta(*d, axis=axis, _i=_i),
+            paired=True, vectorized=True, n_resamples=n, method="percentile",
+            confidence_level=0.95, rng=np.random.default_rng(seed),
+        )
+        lo, hi = boot.confidence_interval
+        # the observed difference, not the bootstrap mean: the resamples are
+        # there to put an interval around the estimate, not to replace it
+        res[name] = {"delta": float(delta(*data, axis=0, _i=i)), "lo": lo, "hi": hi,
+                     "decisive": lo > 0 or hi < 0}
     return res
 
 
