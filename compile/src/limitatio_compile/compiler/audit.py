@@ -104,7 +104,9 @@ def main() -> None:
     ap.add_argument("--out", type=pathlib.Path, default=None)
     a = ap.parse_args()
 
-    raw = a.raw or a.preds.with_name(a.preds.name.replace("preds-", "raw-", 1))
+    raw = a.raw or a.preds.with_name(a.preds.name.replace("preds-", "raw-", 1)
+                                     if "preds-" in a.preds.name
+                                     else f"raw-{a.preds.name}")
     if not raw.exists():
         raise SystemExit(f"no raw answers at {raw}; the run predates llm.RAW")
 

@@ -21,6 +21,12 @@ dependencies = [
     # back: auth, JSON, timeouts and the retry policy, none of them ours to
     # maintain. It pulls httpx and anyio and nothing model-shaped.
     "openai>=1.60",
+    # The second model backend. `pydantic-ai-slim` rather than `pydantic-ai`:
+    # only the OpenAI-compatible client is wanted, not every provider it can
+    # talk to. Forbidden in the serving distribution, which test_boundary.py
+    # enforces.
+    "pydantic-ai-slim[openai]>=2.0",
+    "httpx>=0.27",
 ]
 
 [project.optional-dependencies]

@@ -48,6 +48,19 @@ unit = "clause"
 dx_block = true
 out = 2048
 
+[run.dx-pai]
+# The dx pipeline through Pydantic AI instead of the hand-rolled client. Same
+# model, same prompts, same schema -- the only difference is that the request
+# carries a named tool call, which is the one shape the endpoint honours, and
+# that validation happens inside the agent with a retry on failure. Exists to
+# be scored against [run.dx]: a quarter of the objects that run produced never
+# validated, and this is the attempt to recover them.
+model = "swiss-ai/apertus-v1.5-70b"
+unit = "clause"
+dx_block = true
+backend = "pydantic_ai"
+out = 2048
+
 [run.segment]
 # The flat split on markup, which is what ran before the structure parser.
 # Kept so the parser's contribution stays measurable.

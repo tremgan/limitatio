@@ -108,6 +108,11 @@ UNIT = str(_opt("unit", "clause"))
 # before the cut is now salvaged, but a block whose conditions do not fit still
 # loses its tail, so the budget has to be set per unit.
 OUT = int(_opt("out", 2048))
+# Which client puts the request on the wire. "remote" is the hand-rolled
+# OpenAI call; "pydantic_ai" validates inside the agent and forces a named tool
+# call, which is the only shape this endpoint actually honours. Kept selectable
+# so the two can be scored against each other rather than swapped on faith.
+BACKEND = str(_opt("backend", "remote"))
 NAME = f"llm:{MODEL}"
 
 
@@ -403,6 +408,13 @@ def _ask(units: list[str]) -> list[list]:
     if not units:
         return []
     shown = [number(u) if POINT else u for u in units]
+    if BACKEND == "pydantic_ai":
+        from . import agent as pai
+
+        got = pai.extract(shown, SYSTEM, Extracted, MODEL, BASE_URL, OUT)
+        RAW.extend({"pass": "clause", "unit": u, "answer": raw}
+                   for u, (_, raw) in zip(units, got, strict=True))
+        return [list(o.conditions) if o else [] for o, _ in got]
     convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
     raw = remote.generate(convs, BASE_URL, MODEL, SCHEMA, OUT)
     RAW.extend({"pass": "clause", "unit": u, "answer": t}
@@ -423,6 +435,12 @@ def _dx(segs: list[str]) -> list:
     text = "\n".join(segs).strip()
     if not DX_BLOCK or not text:
         return []
+    if BACKEND == "pydantic_ai":
+        from . import agent as pai
+
+        (out, raw), = pai.extract([text], _DX_SYSTEM, DxExtracted, MODEL, BASE_URL, OUT)
+        RAW.append({"pass": "diagnosis", "unit": text, "answer": raw})
+        return list(out.conditions) if out else []
     convs = [[{"role": "system", "content": _DX_SYSTEM}, {"role": "user", "content": text}]]
     raw = remote.generate(convs, BASE_URL, MODEL, DX_SCHEMA, OUT)
     RAW.append({"pass": "diagnosis", "unit": text, "answer": raw[0]})

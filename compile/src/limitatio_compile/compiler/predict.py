@@ -61,6 +61,7 @@ def meta(compiler: str, gold: pathlib.Path) -> dict:
     if compiler == "llm":
         m |= {"model": llm.MODEL, "endpoint": llm.BASE_URL, "temperature": 0, "seed": 0, "max_tokens": llm.OUT,
               "run": llm.RUN, "unit": llm.UNIT, "dx_block": llm.DX_BLOCK,
+              "backend": llm.BACKEND,
               "prompt": llm.PROMPT or "built-in",
               "prompt_sha256": hashlib.sha256(llm.SYSTEM.encode()).hexdigest()[:16]}
     return m
@@ -95,7 +96,10 @@ def main() -> None:
     # its own file because scoring never needs it and it is several times the
     # size, but without it no error can be attributed to a stage.
     if a.compiler == "llm" and llm.RAW:
-        raw_out = out.with_name(out.name.replace("preds-", "raw-", 1))
+        # `--out something.json` has no "preds-" to swap, and replacing
+        # nothing writes the answers straight over the predictions
+        raw_out = out.with_name(out.name.replace("preds-", "raw-", 1)
+                                if "preds-" in out.name else f"raw-{out.name}")
         raw_out.write_text(json.dumps({"meta": m, "answers": llm.RAW},
                                       ensure_ascii=False, indent=1) + "\n")
         print(f"{len(llm.RAW)} raw answers -> {raw_out}")
