@@ -22,10 +22,19 @@ Limitatio` seam, selected with `limitatio-build --compiler llm`, and the model
 runs against a hosted endpoint rather than local weights, so compiling needs
 neither a GPU nor the `model` extra.
 
-Scored against 50 blocks and 144 conditions in `eval/gold.json` -- written by a
-model and **not yet reviewed by a human**, which is the main caveat on every
-number here. `det` scores whether the clause was noticed, `exact` whether the
-decoded fields and polarity agree too, and `safe` is the share of blocks where
+Scored against 50 blocks and 144 conditions in `eval/gold.json`, which was
+written by a model. **Read every number below through that.** Reviewed block by
+block against the German it comes back roughly half an annotation: about 124
+conditions missing, 28 of the 144 wrong. Exclusions are the worst of it -- 8 of
+144 carry `negated`, and the two blocks that say `wird nicht vergütet` outright
+carry none between them -- so the silent-approval count, the one number this
+design is built around, is measured against labels that largely do not record
+refusals. Recall in particular is measuring the annotation as much as the
+compiler. `limitatio-annotate` builds a Label Studio project to fix that, and
+until a person has, no comparison here is load-bearing.
+
+`det` scores whether the clause was noticed, `exact` whether the decoded fields
+and polarity agree too, and `safe` is the share of blocks where
 *every* annotated condition was found, since one miss is what becomes a wrong
 "covered":
 
@@ -36,7 +45,22 @@ Apertus-8B  per clause     45.9 [38.6, 53.8]   33.2 [26.1, 40.8]  30%
 Apertus-70B per clause     51.5 [43.8, 59.5]   39.6 [31.5, 48.0]  28%
 Apertus-70B + diagnosis    64.0 [57.8, 70.7]   52.8 [44.4, 61.0]  48%
   unioned with the rules   67.1 [60.4, 74.2]   58.4 [48.7, 67.8]  48%
+  through Pydantic AI      58.5 [52.5, 65.7]   49.2 [42.0, 57.4]
 ```
+
+The last row trades precision for recall rather than beating the one above it:
+every object the model writes now validates, so answers that used to be
+discarded as malformed survive, and on balance those were the wrong ones.
+Dropping only the conditions the span guards name, instead of the whole
+predicate, recovers most of the precision.
+
+Two configurations were tried and rejected, both worth knowing. Handing the
+model the **whole block** instead of clauses costs 19.4 recall points
+[-27.1, -11.9] and decays with length -- 69 per cent recall under 400
+characters, 30 above 3200 -- so the unit size is what the recall rests on.
+Keeping the **router but not the splitter** costs 16.0, which says the same
+thing from the other side: the structure parser is load-bearing, and the
+router's filtering is worth a further 3.5 recall and 8.4 precision on top.
 
 Intervals are a cluster bootstrap over blocks, and two compilers are compared
 with a paired bootstrap on the difference rather than by eyeballing two
@@ -68,7 +92,7 @@ That arithmetic decides what the product can honestly claim.
 |---|---|---|---|
 | **Drafting aid** (the goal) | **≥ 90%** | **≥ 70%** | Surfaces the clauses and the missing facts; never asserts coverage. ~75% of blocks complete, so a reviewer verifies a list instead of re-reading the prose. Under ~0.7 extra conditions per block. |
 | **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and it is also where a tool stops being a drafting aid and starts being a medical device. |
-| **Today** (union + diagnosis) | 75.0% [69.3, 80.7] | 60.7% [51.7, 71.3] | 48% of blocks complete, 0.72 missed and 1.40 extra conditions per block. |
+| **Today** (best measured) | 79.2% [72.4, 85.6] | 46.3% [40.0, 55.0] | 48% of blocks complete. Measured against an annotation that is itself missing about 124 conditions, so the true recall is lower. |
 
 Two readings follow. Recall is the binding constraint and is ~15 points short,
 while precision is ~9 short, which is why work aimed at recall is worth more
@@ -97,9 +121,13 @@ on both columns and is the compiler of record.
 
 ## The vocabulary
 
-Ten condition kinds, and they are the whole contract: a compiler may say nothing
-else, because the schema the model is constrained to cannot express anything
-else. One real block, with each compiled condition tinted in the colour of its
+Ten condition kinds, and they are the whole contract: a compiler may say
+nothing else, because anything else fails validation and is dropped. Under
+local vLLM the schema also constrained the logits, so an invalid kind was
+unreachable; the hosted endpoint accepts `response_format` and ignores it, so
+that guarantee does not hold there and the schema is a filter after the fact
+rather than a constraint during. Measured over 50 blocks, a quarter of what the
+model wrote failed validation that way, including kinds that do not exist. One real block, with each compiled condition tinted in the colour of its
 kind and ruled underneath it. The five kinds this block does not use are listed
 greyed out, named but with nothing parsed.
 
@@ -269,8 +297,11 @@ api.py                   /check, /qualifying, /healthz
 | `pull.py` | Pulls the Spezialitätenliste from the ePL API, writes a dated gzipped snapshot, and flattens the nested response to one record per limitation block with its product context. `limitatio-pull`. |
 | `segment.py` | The deterministic half of parsing. Strips real HTML tags only, splits on the markup, and routes each segment to one of six buckets by regex. No model runs before this point, and it is why the model later sees sentences instead of documents. |
 | `compiler/baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without a model and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`. |
-| `compiler/llm.py` | The Apertus compiler, same signature. One schema-constrained call per unit, so the model cannot name a kind that does not exist. It builds its shell from `baseline.compile_block` and replaces `entry` only, so no model reads the payment or cross-reference prose. The disease is a second call over the whole block with that one obligation, and `Diagnosis` is then absent from the clause pass's grammar rather than merely discouraged in its prompt. A run is a named table in `experiments.toml`. |
-| `compiler/remote.py` | The model backend: a hosted OpenAI-compatible endpoint, stdlib only, so the compiler needs neither torch nor vllm. Eight concurrent calls, falling back from `json_schema` to `json_object` if the server declines the schema, and retried with backoff on 429, 5xx and a dropped connection -- one closed socket out of ~450 calls once cost an entire run. |
+| `compiler/llm.py` | The Apertus compiler, same signature. One call per unit against the condition schema -- a constraint under local vLLM, only a validation filter against an endpoint that ignores `response_format`. It builds its shell from `baseline.compile_block` and replaces `entry` only, so no model reads the payment or cross-reference prose. The disease is a second call over the whole block with that one obligation, and `Diagnosis` is then absent from the clause pass's grammar rather than merely discouraged in its prompt. A run is a named table in `experiments.toml`. |
+| `compiler/remote.py` | One of two model backends: a hosted OpenAI-compatible endpoint through the official client, so the compiler needs neither torch nor vllm. Eight concurrent calls, retried on 429, 5xx and a dropped connection -- one closed socket out of ~450 calls once cost an entire run. |
+| `compiler/agent.py` | The other backend, Pydantic AI. Validates inside the agent and forces a *named* tool call, which is the only request shape this endpoint honours: `tools` alone returns prose about calling the tool and `tool_choice: required` is ignored. Schema adherence goes from 75 to 100 per cent. Selected with `backend = "pydantic_ai"` in a run table. |
+| `annotate.py` | Builds a Label Studio project for reviewing the gold set: a labelling interface with one colour per kind and per-region fields that appear only for the kind selected, and tasks carrying the current labels beside the compiler's own output, so the work is reviewing a diff. `limitatio-annotate`. |
+| `compiler/audit.py` | One record per model call -- the input, the untouched answer, what validated, every guard stage replayed, the final predicate and the annotation. The parse and the guards are pure, so it rebuilds from stored answers with no model. `limitatio-audit`. |
 | `compiler/eval.py` | The scoreboard both compilers are reported against. Prints the table, writes `EVAL.md`, exits non-zero on a rejected compile or a condition yield below 40 per cent, which is what makes it a CI gate. `limitatio-eval`. |
 | `spans.py` | The two guards. `verify()` finds any condition whose span is not a verbatim substring of the source, which catches invention. `coverage()` reports the share of condition text claimed by some span, which catches omission, and neither needs a label. |
 | `build.py` | Compiles every block, drops and counts any predicate with an unverifiable span rather than repairing it, writes the Delta table and the export. `limitatio-build`. |
@@ -582,14 +613,14 @@ inside the exception; this says whether you are inside it.
 
 ## Not here yet
 
-- A reviewed gold set, which is now the only thing blocking every number in
-  **State**. `eval/gold.json` holds 50 blocks and 144 conditions, `eval/cases/`
-  20 cases, all written from the prose and all marked `reviewed: false` because
-  a model wrote them. A model compiler cannot be reported against labels
-  another model produced, and at least one disagreement is known to be the
-  annotation's rather than the compiler's: a bare indication title names a
-  disease, and whether that is an *entry condition* is a clinical call, worth 8
-  of 27 apparent diagnosis misses.
+- A gold set a *person* has reviewed, which is the only thing blocking every
+  number in **State**. A model-driven review has been done and is damning --
+  about 124 missing conditions against 144 present -- but the reviewers were
+  models too, so it is a defect list for a clinician to adjudicate, not a
+  replacement. `limitatio-annotate` sets that up. `eval/gold.json` holds 50
+  blocks and 144 conditions and `eval/cases/` 20 cases, all written from the
+  prose and all marked `reviewed: false`. A model compiler cannot be reported
+  against labels another model produced.
 - Closed value spaces for `prior_therapy` and `line_of_therapy`. `severity` and
   `prescriber_specialty` are closed against published vocabularies, which is
   what stops a kind absorbing whatever the schema forbids elsewhere; these two
