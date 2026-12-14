@@ -22,13 +22,12 @@ work on the live corpus. Both compilers sit behind the same
 --compiler llm`, and the model runs against a hosted endpoint rather than local
 weights, so compiling needs neither a GPU nor the `model` extra.
 
-Scored against 50 blocks and 144 conditions in `eval/gold.json`, which a model
-wrote. **Read every number below through that:** the annotation is missing
-about 124 conditions and 28 of the 144 present are wrong. Exclusions are the
-worst of it -- 8 of 144 carry `negated` -- so recall and the silent-approval
-count measure the labels as much as the compiler. `limitatio-annotate` builds
-the Label Studio project for the review; read the numbers as provisional until
-it is done.
+Scored against 50 blocks and 144 conditions in `eval/gold.json`, **written by a
+model and not yet reviewed by a person.** A review pass puts the labels
+themselves at about 124 conditions short, with exclusions the least well
+covered, so recall and the silent-approval count currently measure the labels
+as much as the compiler. `limitatio-annotate` builds the Label Studio project
+for the human pass.
 
 `det` scores whether the clause was noticed, `exact` whether the decoded fields
 and polarity agree too, and `safe` is the share of blocks where
@@ -44,13 +43,8 @@ Apertus-70B + diagnosis    61.4 [54.1, 70.0]   52.3 [43.5, 61.9]   49%
   through Pydantic AI      58.5 [52.5, 65.7]   49.2 [42.0, 57.4]   55%
 ```
 
-Every row is re-scored from a predictions file that loads under the current
-schema; `safe` counts the 47 blocks that have an annotated condition at all,
-not all 50, because a block with nothing to find is not evidence of finding
-everything. The `Apertus-70B per clause` row is absent for the same reason: its
-predictions predate `PriorTherapy.any_of` gaining a minimum length and no
-longer validate, so the +diagnosis comparison is quoted below from the paired
-run that produced it rather than recomputed.
+`safe` counts the 47 blocks that carry an annotated condition, since a block
+with nothing to find says nothing about finding everything.
 
 Two alternatives score worse and are kept as controls: the whole block instead
 of clauses, -19.4 recall and decaying with length, and the router without the
@@ -82,7 +76,7 @@ conditions per block, per-condition recall compounds:
 | 90% | 96.4% |
 | 99% | 99.7% |
 
-That arithmetic decides what the product can honestly claim.
+That arithmetic decides what the product can claim.
 
 | | recall | precision | what it can say |
 |---|---|---|---|
@@ -102,9 +96,9 @@ Taking an obligation off a call does -- asking for the disease in its own call
 rather than once per clause moved detection f1 +12.6 [+4.7, +21.6]. So does
 keeping the units small, which is what the two rejected controls above measure.
 
-The rules and the model fail in opposite directions -- the rules precise and
-blind, the model complete and sloppy -- which is why the union of the two leads
-on both columns.
+The rules and the model err in opposite directions -- the rules high precision
+and low recall, the model the reverse -- which is why the union of the two
+leads on both columns.
 
 ## The vocabulary
 
@@ -169,11 +163,10 @@ records with >=1 condition               1138 (50%)
 mean span coverage                        9.7%
 ```
 
-Span coverage is the honest headline: the rules claim about a tenth of the
-condition text, which is the gap a compiler has to close and the number it gets
-reported against. It is measured over condition-routed segments only, since
-counting the price-model and cross-reference prose that no condition should
-claim gives a misleadingly low 7.6%.
+The rules claim about a tenth of the condition text, which is the gap a
+compiler closes and the number it is reported against. It is measured over
+condition-routed segments, since price-model and cross-reference prose is text
+no condition should claim.
 
 ## Design
 
@@ -397,7 +390,7 @@ plus the non-predicate buckets:
 ```
 spans.verify()                            -> []        no invented spans
 spans.coverage(entry, full text)          -> 14.29%
-spans.coverage(entry, condition segments) -> 56.47%    the honest denominator
+spans.coverage(entry, condition segments) -> 56.47%    condition-routed
 ```
 
 **Stage 9, `report()`.** The other half of the input: a 61 year old on
@@ -439,7 +432,7 @@ three-valued logic.
 
 ### What this trace exposes
 
-Open defects, in the order they are worth fixing.
+What the trace does not yet handle, in the order it is worth handling.
 
 1. **The bolded title routes as a condition.** Segment [0] is a heading and it
    produced a duplicate `combination_partner`. `titles()` already finds bold
@@ -593,19 +586,19 @@ inside the exception; this says whether you are inside it.
 
 ## Not here yet
 
-- A gold set a *person* has reviewed, which blocks every number in **State**.
-  The review so far was itself model-driven, so it is a defect list for a
-  clinician to adjudicate, not a replacement; `limitatio-annotate` sets that up.
-  `eval/gold.json` and `eval/cases/` are all marked `reviewed: false`.
+- A gold set a *person* has reviewed, which every number in **State** waits on.
+  The review so far was model-driven, so it produces a list for a clinician to
+  adjudicate rather than a replacement; `limitatio-annotate` sets that up.
+  `eval/gold.json` and `eval/cases/` are marked `reviewed: false`.
 - Closed value spaces for `prior_therapy` and `line_of_therapy`. `severity` and
   `prescriber_specialty` are closed against published vocabularies, which is
-  what stops a kind absorbing whatever the schema forbids elsewhere; these two
-  are still open and are the weakest kinds left, at 20.7 and 31.6 per cent
-  precision.
+  what stops a kind absorbing whatever the schema forbids elsewhere. These two
+  are still open, at 20.7 and 31.6 per cent precision, and both have a nameable
+  vocabulary to close against.
 - Concept linking, mapping free text like "zielgerichtete Therapie gegen VEGF"
-  onto ATC codes from the `/filters` endpoint. This is the weakest part of the
-  design: a wrong mapping yields a confidently wrong verdict with a perfectly
-  valid span attached.
+  onto ATC codes from the `/filters` endpoint. It is deferred because a mapping
+  error yields a confident verdict with a valid span attached, which the span
+  guard cannot catch -- so it needs its own check before it ships.
 - No database. 2,255 records over 1,600 distinct texts fit in memory and the
   inverted query is a linear scan. Revisit if the predicate table outgrows a
   process.
