@@ -12,7 +12,7 @@ import hashlib
 import json
 import pathlib
 
-from . import baseline, dedupe, llm, negate, split_partners
+from . import baseline, dedupe, graded, llm, negate, split_partners
 
 GOLD = pathlib.Path("eval/gold.json")
 
@@ -37,7 +37,8 @@ def predict(rows: list[dict], compiler: str) -> list[dict]:
             entry = llm._entry(segs)
             conds = entry.of if entry else []
         else:
-            conds = dedupe(negate(split_partners([c for s in segs for c in baseline._conditions(s)])))
+            conds = graded(dedupe(negate(split_partners(
+                [c for s in segs for c in baseline._conditions(s)]))))
         out.append({"text_hash": r["text_hash"], "trademark": r["trademark"],
                     "indication_code": r["indication_code"], "pred": _dump(conds)})
     return out
@@ -54,7 +55,8 @@ def meta(compiler: str, gold: pathlib.Path) -> dict:
     }
     if compiler == "llm":
         m |= {"model": llm.MODEL, "endpoint": llm.BASE_URL, "temperature": 0, "seed": 0, "max_tokens": llm.OUT,
-              "run": llm.RUN, "unit": llm.UNIT, "prompt": llm.PROMPT or "built-in",
+              "run": llm.RUN, "unit": llm.UNIT, "dx_block": llm.DX_BLOCK,
+              "prompt": llm.PROMPT or "built-in",
               "prompt_sha256": hashlib.sha256(llm.SYSTEM.encode()).hexdigest()[:16]}
     return m
 

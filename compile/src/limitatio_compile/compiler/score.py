@@ -224,7 +224,15 @@ def cases(by_hash: dict[str, list[dict]], d: pathlib.Path = CASES) -> dict:
             continue
         conds = [NODE.validate_python(x) for x in pred]
         node = AllOf(of=conds) if conds else None
-        v = "satisfied" if node is None else report(node, Case(**c["case"]))["verdict"]
+        # A compiler that extracted nothing knows nothing, so an empty predicate
+        # is `unknown`, not `satisfied`. Scoring it as satisfied counted "found
+        # no conditions" as "said the case qualifies", which handed a free pass
+        # to the compiler that reads the least: eight of the baseline's twelve
+        # silent approvals were empty predicates rather than wrong ones. It is
+        # also what the serving tier already does -- `api.py` skips a block with
+        # no entry rather than reporting on it -- so this makes the eval agree
+        # with the product.
+        v = "unknown" if node is None else report(node, Case(**c["case"]))["verdict"]
         n += 1
         ok += v == c["expected"]
         false_pass += v == "satisfied" and c["expected"] != "satisfied"
