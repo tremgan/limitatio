@@ -113,11 +113,13 @@ not a literal substring rejects the whole compile. It is the hallucination
 guard, the label-free recall measure and the citation a physician checks, which
 is why it rides along instead of being discarded after parsing.
 
-**A deeper tint is two conditions reading the same words differently.**
-"mindestens zwei Therapien" sits inside the longer `prior_therapy` band and is
-also a `line_of_therapy` of its own -- at least two treatments before this one,
-so this is third line, while the longer span names which drugs and demands they
-failed. Neither reading is wrong and the spans genuinely overlap.
+**A two-tone highlight is two conditions reading the same words differently.**
+"mindestens zwei Therapien" carries a `line_of_therapy` band over a
+`prior_therapy` one: at least two treatments before this, so this is third
+line, while the longer span running on through "inklusive Lenalidomid und einen
+Proteasom-Inhibitor" names which drugs and demands they failed. Neither reading
+is wrong and neither contains the other, so the span gets a band per condition
+rather than a colour picked between them.
 
 **A kind is not a tag on the text, it is a decode.** `erwachsenen Patienten`
 becomes `min_years 18`, `mindestens zwei Therapien` becomes `min_line 3`,

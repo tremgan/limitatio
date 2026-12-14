@@ -2,13 +2,13 @@
 
 Generated from eval/gold.json rather than drawn by hand, so the figure cannot
 drift from the schema or invent prose the corpus does not contain. Monospace
-text with a fixed advance width is what makes the highlight positions exact
-without font metrics.
+text with a fixed advance, pinned per line with `textLength`, is what makes the
+highlight land on exactly the characters the span covers.
 
-Highlights are translucent and drawn longest-first, so a span nested inside
-another shows as a deeper tint rather than hiding it: "mindestens zwei
-Therapien" is a line_of_therapy inside a longer prior_therapy, and both are
-real readings of the same words.
+Spans overlap -- "mindestens zwei Therapien" is a line_of_therapy inside a
+longer prior_therapy -- so the run under each character is painted as one band
+per covering condition, stacked. Translucent tints were tried first and read as
+a third colour rather than as two conditions.
 """
 import json
 import pathlib
@@ -18,28 +18,37 @@ from xml.sax.saxutils import escape
 TRADEMARK = "Pomalidomid"
 WRAP = 76
 FS = 13.5           # font size
-CW = FS * 0.6       # monospace advance, exact for the stack below
-LH = 24             # line height
+CW = FS * 0.6       # monospace advance, pinned by textLength below
+LH = 28             # line height
+HI = FS + 10        # highlight height
+# Where the highlight starts, relative to the baseline, so the glyphs sit
+# centred on it. With two bands the boundary then runs through the middle of
+# the word rather than under it, which is the whole point: an overlapped span
+# has to look like two conditions, not like one with a stripe beneath.
+TOP = 0.35 * FS + HI / 2
 PAD = 28
 W = 900
 
 FONT = ("ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, "
         "'DejaVu Sans Mono', monospace")
 SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+INK = "#1b1f24"
 GREY = "#9aa4af"    # the kinds this block does not use
 
-# Ten kinds, ten colours chosen for separation on white rather than for taste.
+# Ten kinds, ten colours. All dark enough to carry white text at WCAG AA, which
+# `_check` asserts rather than trusts, and far enough apart in hue to be told
+# apart at the size a highlight actually gets.
 COLOR = {
-    "diagnosis": "#0072B2",
-    "age": "#009E73",
-    "severity": "#D55E00",
-    "line_of_therapy": "#CC79A7",
-    "prior_therapy": "#E69F00",
-    "combination_partner": "#56B4E9",
-    "prescriber_specialty": "#8C564B",
-    "risk_profile": "#7F3FBF",
-    "dose_ceiling": "#B22222",
-    "lab_value": "#17807E",
+    "diagnosis": "#1565C0",
+    "age": "#2E7D32",
+    "severity": "#A62F0A",
+    "line_of_therapy": "#AD1457",
+    "prior_therapy": "#7A5A00",
+    "combination_partner": "#00727E",
+    "prescriber_specialty": "#5D4037",
+    "risk_profile": "#6A1B9A",
+    "dose_ceiling": "#C62828",
+    "lab_value": "#37474F",
 }
 MEANS = {
     "diagnosis": "the disease the drug is reimbursed for",
@@ -71,6 +80,24 @@ VALUE = {
 }
 
 
+def _contrast(hex_colour: str) -> float:
+    """WCAG contrast of white text on this colour."""
+    def chan(v):
+        v /= 255
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (int(hex_colour[i : i + 2], 16) for i in (1, 3, 5))
+    lum = 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b)
+    return 1.05 / (lum + 0.05)
+
+
+def _check() -> None:
+    """A highlight no one can read the text off is not a highlight."""
+    bad = {k: round(_contrast(c), 2) for k, c in COLOR.items() if _contrast(c) < 4.5}
+    if bad:
+        print(f"white text fails AA on: {bad}", file=sys.stderr)
+        raise SystemExit(1)
+
+
 def wrap(text: str, width: int):
     """Lines as (start_offset, text), breaking on spaces, offsets into `text`."""
     lines, i = [], 0
@@ -85,12 +112,27 @@ def wrap(text: str, width: int):
     return lines
 
 
+def runs(ls: int, ltext: str, spans):
+    """The line split where its set of covering conditions changes.
+
+    Yields (start_col, end_col, kinds). A run covered by two conditions is what
+    an overlap looks like, and it gets one band per kind rather than a blend.
+    """
+    le = ls + len(ltext)
+    cover = [tuple(c["kind"] for a, b, c in spans if a <= i < b) for i in range(ls, le)]
+    start = 0
+    for i in range(1, len(cover) + 1):
+        if i == len(cover) or cover[i] != cover[start]:
+            yield start, i, cover[start]
+            start = i
+
+
 def main() -> None:
+    _check()
     gold = json.loads(pathlib.Path("eval/gold.json").read_text())
     block = next(b for b in gold if b["trademark"].startswith(TRADEMARK))
     text, conds = block["text"], block["conditions"]
 
-    # longest first, so a nested span lands on top of the one containing it
     spans = []
     for c in sorted(conds, key=lambda c: -len(c["span"])):
         at = text.find(c["span"])
@@ -99,29 +141,21 @@ def main() -> None:
             continue
         spans.append((at, at + len(c["span"]), c))
 
-    out, y = [], PAD + 34
+    out, y = [], PAD + 36
 
     for ls, ltext in wrap(text, WRAP):
-        le = ls + len(ltext)
-        for a, b, c in spans:
-            if a >= le or b <= ls:
-                continue
-            x = PAD + (max(a, ls) - ls) * CW
-            w = (min(b, le) - max(a, ls)) * CW
-            out.append(f'<rect x="{x:.1f}" y="{y - FS + 2.5:.1f}" width="{w:.1f}" '
-                       f'height="{FS + 5:.1f}" rx="3" fill="{COLOR[c["kind"]]}" '
-                       f'fill-opacity="0.26"/>')
-        # `textLength` pins the line to exactly len*CW regardless of which
-        # monospace font the renderer picks. Without it the 0.6em advance is a
-        # guess, it drifts a fraction per character, and by the end of a line
-        # the highlight sits a whole character short of the word it marks.
-        out.append(f'<text x="{PAD}" y="{y}" font-family="{FONT}" font-size="{FS}" '
-                   f'textLength="{len(ltext) * CW:.1f}" lengthAdjust="spacing" '
-                   f'fill="#1b1f24" xml:space="preserve">{escape(ltext)}</text>')
+        for a, b, kinds in runs(ls, ltext, spans):
+            x, w = PAD + a * CW, (b - a) * CW
+            for j, k in enumerate(kinds):          # one band per covering kind
+                h = HI / len(kinds)
+                out.append(f'<rect x="{x:.1f}" y="{y - TOP + j * h:.1f}" width="{w:.1f}" '
+                           f'height="{h:.1f}" fill="{COLOR[k]}"/>')
+            out.append(f'<text x="{x:.1f}" y="{y}" font-family="{FONT}" font-size="{FS}" '
+                       f'textLength="{w:.1f}" lengthAdjust="spacing" '
+                       f'fill="{"#ffffff" if kinds else INK}" '
+                       f'xml:space="preserve">{escape(ltext[a:b])}</text>')
         y += LH
 
-    # legend: the kinds this block carries, in the order they appear, then the
-    # rest with an example from elsewhere in the corpus
     present, seen = [], set()
     for _, _, c in sorted(spans, key=lambda s: s[0]):
         if c["kind"] not in seen:
@@ -139,25 +173,21 @@ def main() -> None:
     for c in present + others:
         y += 21
         k = c["kind"]
-        # a kind this block does not use is drawn entirely in grey: the colour
-        # is the link to a highlight above it, so spending one on a kind that
-        # highlights nothing here would send the reader hunting for it
         live = k in seen
-        swatch = COLOR[k] if live else GREY
-        out.append(f'<rect x="{PAD}" y="{y - 9.5}" width="11" height="11" rx="2.5" '
-                   f'fill="{swatch}" fill-opacity="{0.26 if live else 0.5}" '
-                   f'stroke="{swatch}" stroke-opacity="0.75"/>')
-        out.append(f'<text x="{PAD + 20}" y="{y}" font-family="{FONT}" font-size="12" '
-                   f'fill="{"#1b1f24" if live else GREY}">{escape(k)}</text>')
-        out.append(f'<text x="{PAD + 192}" y="{y}" font-family="{SANS}" font-size="12" '
+        out.append(f'<rect x="{PAD}" y="{y - 10}" width="12" height="12" rx="2" '
+                   f'fill="{COLOR[k] if live else "#ffffff"}" '
+                   f'stroke="{GREY}" stroke-width="{0 if live else 1}"/>')
+        out.append(f'<text x="{PAD + 22}" y="{y}" font-family="{FONT}" font-size="12" '
+                   f'fill="{INK if live else GREY}">{escape(k)}</text>')
+        out.append(f'<text x="{PAD + 194}" y="{y}" font-family="{SANS}" font-size="12" '
                    f'fill="{"#57606a" if live else GREY}">{escape(MEANS[k])}</text>')
-        out.append(f'<text x="{PAD + 192}" y="{y + 14}" font-family="{FONT}" font-size="11.5" '
+        out.append(f'<text x="{PAD + 194}" y="{y + 14}" font-family="{FONT}" font-size="11.5" '
                    f'fill="{COLOR[k] if live else GREY}">{escape(VALUE[k](c))}</text>')
         y += 14
     y += PAD
 
     head = (f'<text x="{PAD}" y="{PAD + 4}" font-family="{SANS}" font-size="14.5" '
-            f'font-weight="600" fill="#1b1f24">{escape(block["trademark"])} '
+            f'font-weight="600" fill="{INK}">{escape(block["trademark"])} '
             f'{escape(block["indication_code"])}</text>')
 
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{y:.0f}" '
@@ -170,8 +200,10 @@ def main() -> None:
     dst = pathlib.Path("docs/condition-vocabulary.svg")
     dst.parent.mkdir(exist_ok=True)
     dst.write_text(svg)
+    worst = min(COLOR, key=lambda k: _contrast(COLOR[k]))
     print(f"{dst}  {len(svg)} bytes, {len(spans)} spans, "
-          f"{len(present)} kinds in the block, {len(others)} shown from elsewhere")
+          f"{len(present)} kinds in the block, {len(others)} greyed; "
+          f"lowest white-text contrast {worst} {_contrast(COLOR[worst]):.2f}:1")
 
 
 main()
