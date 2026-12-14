@@ -27,12 +27,12 @@ from functools import reduce
 from operator import or_
 from typing import Annotated, Literal, get_args
 
-from limitatio_core.schema import AllOf, AnyCondition, AnyOf, Limitatio
+from limitatio_core.schema import AllOf, AnyCondition, AnyOf, Diagnosis, Limitatio
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_model
 from pydantic_core import PydanticUndefined
 
 from .. import segment, structure
-from . import baseline, dedupe, negate, remote, split_partners
+from . import baseline, dedupe, graded, negate, remote, split_partners
 
 RUNS = pathlib.Path(os.environ.get("LIMITATIO_EXPERIMENTS", "experiments.toml"))
 
@@ -86,6 +86,16 @@ POINT = _flag("point")
 # began misspelling spans it had copied verbatim for three runs. Kept so the
 # experiment can be repeated once the extraction is steadier.
 GROUP = _flag("group")
+# `dx_block = true` asks for the disease once per block instead of once per
+# clause. Measured on the 70B's 50-block run: 27 of its 57 missed conditions
+# were a diagnosis, and 96 per cent of all its misses sat in a clause it was
+# shown. 19 of the 27 were in clauses it answered -- handed a sentence carrying
+# an age and a disease it returned the age -- and the remaining 8 were bare
+# indication titles ("Herpes zoster."), which rule 4 orders the empty answer
+# for while the annotation calls them a diagnosis. The disease is one fact
+# about the block, not one per sentence, so asking for it per clause both
+# competes with the other obligations and contradicts rule 4.
+DX_BLOCK = _flag("dx_block")
 # What one call is shown. "clause" is the structure parser's leaves and
 # introductions; "segment" is the flat split on markup, which is what ran
 # before the parser; "block" is the whole plain text in one call, which is the
@@ -101,7 +111,21 @@ OUT = int(_opt("out", 2048))
 NAME = f"llm:{MODEL}"
 
 
-Leaf = Annotated[AnyCondition, Field(discriminator="kind")]
+def _union(keep) -> type:
+    """The condition union narrowed to the kinds `keep` accepts.
+
+    Narrowing the grammar and not just the prompt is what worked for the closed
+    vocabularies: a kind that is unrepresentable cannot be emitted by the wrong
+    pass, where an instruction not to emit it is one more obligation competing
+    with the span.
+    """
+    ms = [m for m in get_args(AnyCondition)
+          if keep(get_args(m.model_fields["kind"].annotation)[0])]
+    u = reduce(or_, ms)
+    return Annotated[u, Field(discriminator="kind")] if len(ms) > 1 else u
+
+
+Leaf = _union(lambda k: k != "diagnosis") if DX_BLOCK else _union(lambda k: True)
 
 
 class Group(BaseModel):
@@ -148,7 +172,15 @@ class Pointed(BaseModel):
     conditions: list[PointedLeaf] = []
 
 
+class DxExtracted(BaseModel):
+    """The diagnosis pass's whole answer. One kind, so the grammar cannot let it
+    wander into the fields the clause pass is responsible for."""
+
+    conditions: list[Diagnosis] = []
+
+
 SCHEMA = Pointed.model_json_schema() if POINT else Extracted.model_json_schema()
+DX_SCHEMA = DxExtracted.model_json_schema()
 LEAF = TypeAdapter(Annotated[AnyCondition, Field(discriminator="kind")])
 
 
@@ -215,6 +247,38 @@ Example output:
 ]}"""
 
 
+_DX_SYSTEM = """You are given the reimbursement text for one drug from the Swiss \
+Spezialitätenliste (German or French). Name the disease it is reimbursed for, and \
+nothing else.
+
+Return {"conditions": [{"kind": "diagnosis", "span": "...", "any_of": ["..."]}]}.
+
+- "span" is the exact characters the disease name came from, copied from the \
+input. Do not normalise, translate, shorten or re-case it.
+- "any_of" names the disease. Give it once, with its head noun: \
+"rezidivierendem und/oder refraktärem Multiplem Myelom" is one disease, \
+Multiples Myelom, not two adjectives. "follikuläres Non-Hodgkin-Lymphom" is \
+never "Hodgkin-Lymphom", which is a different disease. Use several entries only \
+when the text names genuinely alternative diseases.
+- An indication title that is nothing but the disease -- "Herpes zoster.", \
+"Kolorektalkarzinom" -- names it. Answer it.
+- Name the disease only. Not the stage, not the line of therapy, not the \
+patient's age, not the laboratory values that establish the diagnosis, not the \
+drugs it is combined with. Every one of those is asked for elsewhere.
+- Return {"conditions": []} only when the text names no disease at all.
+- Set "negated": true when the text requires the disease to be absent: \
+"Es liegt kein aktives, inflammatorisches Mammakarzinom vor."
+
+Example input:
+NINLARO wird in Kombination mit Lenalidomid und Dexamethason vergütet zur \
+Behandlung von erwachsenen Patienten mit rezidivierendem und/oder refraktärem \
+Multiplem Myelom.
+
+Example output:
+{"conditions": [{"kind": "diagnosis", "span": "rezidivierendem und/oder \
+refraktärem Multiplem Myelom", "any_of": ["Multiples Myelom"]}]}"""
+
+
 _POINT_RULES = """
 The input is numbered word by word. Instead of copying the text of a condition,
 give "start" and "end": the index of its first and last word, both inclusive.
@@ -243,6 +307,14 @@ if not GROUP:
     # drop the grouping rule when groups are unrepresentable, so the prompt does
     # not ask for something the grammar forbids
     SYSTEM = re.sub(r"2\. When the sentence says.*?never another group\.\n", "", SYSTEM, flags=re.DOTALL)
+if DX_BLOCK:
+    # `_dx` asks for the disease once per block, so it must stop competing with
+    # the obligations here. The grammar already forbids it; saying so as well
+    # keeps the prompt from describing a kind the answer cannot contain.
+    SYSTEM = SYSTEM.replace("- diagnosis: the disease the drug is reimbursed for.\n", "")
+    SYSTEM = SYSTEM.replace(", and give the disease one diagnosis, not one per criterion", "")
+    SYSTEM += ('\n\nDo not name the disease. It is extracted separately, and "diagnosis"'
+               " is not one of the kinds above.")
 
 
 def _slice(words: list[str], c) -> dict:
@@ -286,7 +358,7 @@ def _objects(raw: str) -> list[dict]:
     return [o for o in out if isinstance(o, dict)]
 
 
-def _conditions(raw: str, words: list[str] | None = None) -> list:
+def _conditions(raw: str, words: list[str] | None = None, model: type | None = None) -> list:
     """One model answer to conditions.
 
     A truncated generation is the one way guided decoding still yields
@@ -297,20 +369,22 @@ def _conditions(raw: str, words: list[str] | None = None) -> list:
     """
     global TRUNCATED
     try:
-        return _validate(json.loads(raw), words)
+        return _validate(json.loads(raw), words, model)
     except (ValidationError, json.JSONDecodeError):
         pass
     TRUNCATED += 1
     out = []
     for obj in _objects(raw):
         try:
-            out += _validate({"conditions": [obj]}, words)
+            out += _validate({"conditions": [obj]}, words, model)
         except ValidationError:
             continue
     return out
 
 
-def _validate(payload: dict, words: list[str] | None) -> list:
+def _validate(payload: dict, words: list[str] | None, model: type | None = None) -> list:
+    if model is not None:
+        return model.model_validate(payload).conditions
     if POINT:
         pointed = Pointed.model_validate(payload).conditions
         return [LEAF.validate_python(_slice(words or [], c)) for c in pointed]
@@ -327,8 +401,26 @@ def _ask(units: list[str]) -> list[list]:
     return [_conditions(t, u.split()) for t, u in zip(raw, units, strict=True)]
 
 
-def _flat(answers: list[list]):
-    out = dedupe(negate(split_partners([c for a in answers for c in a])))
+def _dx(segs: list[str]) -> list:
+    """The disease, once per block, as the only thing that call is asked for.
+
+    Asking per clause lost 19 of 27 annotated diagnoses in the 70B run: shown a
+    sentence carrying both an age band and a disease, it returned the age. The
+    disease is a property of the block, so this is also the pass that can see a
+    bare indication title for what it is.
+    """
+    # ponytail: copies the span rather than pointing, so POINT does not reach
+    # this pass. Extend `_pointing` over Diagnosis if a pointed run needs it.
+    text = "\n".join(segs).strip()
+    if not DX_BLOCK or not text:
+        return []
+    convs = [[{"role": "system", "content": _DX_SYSTEM}, {"role": "user", "content": text}]]
+    raw = remote.generate(convs, BASE_URL, MODEL, DX_SCHEMA, OUT)
+    return _conditions(raw[0], model=DxExtracted)
+
+
+def _flat(answers: list[list], extra: list | None = None):
+    out = graded(dedupe(negate(split_partners((extra or []) + [c for a in answers for c in a]))))
     return AllOf(of=out) if out else None
 
 
@@ -341,17 +433,19 @@ def _entry(segs: list[str]):
     "einer oder mehrere", not because a model inferred it from a fragment that
     never contained the heading.
     """
+    dx = _dx(segs)
     if UNIT == "block":
         # one call, the whole text, no tree to hang the answers on
-        return _flat(_ask(segs))
+        return _flat(_ask(segs), dx)
     if UNIT == "segment":
-        return _flat(_ask(segs))
+        return _flat(_ask(segs), dx)
 
     tree = structure.parse(segs)
     units = structure.clauses(tree)
     answers = dict(zip(units, _ask(units), strict=True))
 
-    out: list = []
+    # the disease holds for the whole block, so it sits beside the clauses
+    out: list = list(dx)
     for node in tree:
         if isinstance(node, structure.Clause):
             out += answers.get(node.text, [])
@@ -369,7 +463,7 @@ def _entry(segs: list[str]):
         else:
             out += found
 
-    out = dedupe(negate(split_partners(out)))
+    out = graded(dedupe(negate(split_partners(out))))
     return AllOf(of=out) if out else None
 
 

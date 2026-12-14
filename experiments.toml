@@ -38,6 +38,16 @@ model = "swiss-ai/apertus-70b-instruct"
 unit = "clause"
 out = 2048
 
+[run.dx]
+# The clause pipeline with the disease asked for once per block instead of once
+# per clause. 27 of the 70B's 57 missed conditions were a diagnosis, 19 of them
+# in clauses it had answered, so this is aimed squarely at the recall ceiling
+# rather than at precision, which is the column size already bought.
+model = "swiss-ai/apertus-v1.5-70b"
+unit = "clause"
+dx_block = true
+out = 2048
+
 [run.segment]
 # The flat split on markup, which is what ran before the structure parser.
 # Kept so the parser's contribution stays measurable.
