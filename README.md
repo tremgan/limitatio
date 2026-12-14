@@ -22,16 +22,13 @@ Limitatio` seam, selected with `limitatio-build --compiler llm`, and the model
 runs against a hosted endpoint rather than local weights, so compiling needs
 neither a GPU nor the `model` extra.
 
-Scored against 50 blocks and 144 conditions in `eval/gold.json`, which was
-written by a model. **Read every number below through that.** Reviewed block by
-block against the German it comes back roughly half an annotation: about 124
-conditions missing, 28 of the 144 wrong. Exclusions are the worst of it -- 8 of
-144 carry `negated`, and the two blocks that say `wird nicht vergütet` outright
-carry none between them -- so the silent-approval count, the one number this
-design is built around, is measured against labels that largely do not record
-refusals. Recall in particular is measuring the annotation as much as the
-compiler. `limitatio-annotate` builds a Label Studio project to fix that, and
-until a person has, no comparison here is load-bearing.
+Scored against 50 blocks and 144 conditions in `eval/gold.json`, which a model
+wrote. **Read every number below through that:** the annotation is missing
+about 124 conditions and 28 of the 144 present are wrong. Exclusions are the
+worst of it -- 8 of 144 carry `negated` -- so recall and the silent-approval
+count measure the labels as much as the compiler. `limitatio-annotate` builds a
+Label Studio project to fix it; until someone has, nothing here is
+load-bearing.
 
 `det` scores whether the clause was noticed, `exact` whether the decoded fields
 and polarity agree too, and `safe` is the share of blocks where
@@ -48,19 +45,10 @@ Apertus-70B + diagnosis    64.0 [57.8, 70.7]   52.8 [44.4, 61.0]  48%
   through Pydantic AI      58.5 [52.5, 65.7]   49.2 [42.0, 57.4]
 ```
 
-The last row trades precision for recall rather than beating the one above it:
-every object the model writes now validates, so answers that used to be
-discarded as malformed survive, and on balance those were the wrong ones.
-Dropping only the conditions the span guards name, instead of the whole
-predicate, recovers most of the precision.
-
-Two configurations were tried and rejected, both worth knowing. Handing the
-model the **whole block** instead of clauses costs 19.4 recall points
-[-27.1, -11.9] and decays with length -- 69 per cent recall under 400
-characters, 30 above 3200 -- so the unit size is what the recall rests on.
-Keeping the **router but not the splitter** costs 16.0, which says the same
-thing from the other side: the structure parser is load-bearing, and the
-router's filtering is worth a further 3.5 recall and 8.4 precision on top.
+Two alternatives score worse and are kept as controls: the whole block instead
+of clauses, -19.4 recall and decaying with length, and the router without the
+splitter, -16.0. The unit size is what the recall rests on; the router adds a
+further 3.5 recall and 8.4 precision.
 
 Intervals are a cluster bootstrap over blocks, and two compilers are compared
 with a paired bootstrap on the difference rather than by eyeballing two
@@ -298,8 +286,8 @@ api.py                   /check, /qualifying, /healthz
 | `segment.py` | The deterministic half of parsing. Strips real HTML tags only, splits on the markup, and routes each segment to one of six buckets by regex. No model runs before this point, and it is why the model later sees sentences instead of documents. |
 | `compiler/baseline.py` | The rules compiler. High precision, deliberately low recall, and it exists both to make the pipeline run without a model and to be the number a model compiler is reported against. Implements `compile_block(block) -> Limitatio`. |
 | `compiler/llm.py` | The Apertus compiler, same signature. One call per unit against the condition schema -- a constraint under local vLLM, only a validation filter against an endpoint that ignores `response_format`. It builds its shell from `baseline.compile_block` and replaces `entry` only, so no model reads the payment or cross-reference prose. The disease is a second call over the whole block with that one obligation, and `Diagnosis` is then absent from the clause pass's grammar rather than merely discouraged in its prompt. A run is a named table in `experiments.toml`. |
-| `compiler/remote.py` | One of two model backends: a hosted OpenAI-compatible endpoint through the official client, so the compiler needs neither torch nor vllm. Eight concurrent calls, retried on 429, 5xx and a dropped connection -- one closed socket out of ~450 calls once cost an entire run. |
-| `compiler/agent.py` | The other backend, Pydantic AI. Validates inside the agent and forces a *named* tool call, which is the only request shape this endpoint honours: `tools` alone returns prose about calling the tool and `tool_choice: required` is ignored. Schema adherence goes from 75 to 100 per cent. Selected with `backend = "pydantic_ai"` in a run table. |
+| `compiler/remote.py` | One of two model backends: a hosted OpenAI-compatible endpoint through the official client, so the compiler needs neither torch nor vllm. Eight concurrent calls, retried on 429, 5xx and dropped connections. |
+| `compiler/agent.py` | The other backend, Pydantic AI. Validates inside the agent and forces a *named* tool call, the only request shape this endpoint honours. Schema adherence 75% -> 100%. Selected with `backend = "pydantic_ai"` in a run table. |
 | `annotate.py` | Builds a Label Studio project for reviewing the gold set: a labelling interface with one colour per kind and per-region fields that appear only for the kind selected, and tasks carrying the current labels beside the compiler's own output, so the work is reviewing a diff. `limitatio-annotate`. |
 | `compiler/audit.py` | One record per model call -- the input, the untouched answer, what validated, every guard stage replayed, the final predicate and the annotation. The parse and the guards are pure, so it rebuilds from stored answers with no model. `limitatio-audit`. |
 | `compiler/eval.py` | The scoreboard both compilers are reported against. Prints the table, writes `EVAL.md`, exits non-zero on a rejected compile or a condition yield below 40 per cent, which is what makes it a CI gate. `limitatio-eval`. |

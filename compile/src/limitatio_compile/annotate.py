@@ -1,31 +1,15 @@
 """Build a Label Studio project for reviewing `eval/gold.json`.
 
-The gold set was written by a model and never checked. Reviewed block by block
-it came back roughly half an annotation: 144 conditions present, ~124 missing,
-28 wrong. Every number scored against it -- recall most of all, and the silent
-approval count worst of all, since exclusions are the least-labelled kind -- is
-measuring the annotation as much as the compiler. So the labels have to be
-fixed before anything else is worth tuning, and that is a job for a person with
-a highlighter, not another model.
+Writes `config.xml`, a labelling interface with one `Label` per condition kind
+and per-region fields that appear only for the kind selected, and `tasks.json`,
+one task per block carrying the current labels beside the compiler's output as
+separate pre-annotation sets, so the work is reviewing a diff.
 
-Two things this writes.
+Label Studio is not a dependency; this writes the files and the tool runs
+separately.
 
-`config.xml` is the labelling interface: one `Label` per condition kind, and
-per-region fields that appear only for the kind selected, because `age` carries
-min/max years and `lab_value` carries analyte/op/value/unit and showing both at
-once is how an annotator mis-files one as the other.
-
-`tasks.json` is one task per block, carrying *two* sets of pre-annotations: the
-current gold, and the compiler's own output. Reviewing a diff is far faster
-than annotating 8,000 characters of Soliris cold, and showing both side by side
-is the only way to see what the gold is missing -- which is the defect that
-matters most here.
-
-Label Studio itself is not a dependency. This writes the files; the tool is run
-separately, which keeps a Django application out of the compile distribution.
-
-    uv run limitatio-annotate
-    uvx label-studio start      # then create a project and import both files
+    uv run limitatio-annotate --preds eval/preds-dxpai.json
+    SENTRY_DSN= COLLECT_ANALYTICS=false uvx label-studio start
 """
 
 import argparse
