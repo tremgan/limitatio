@@ -327,6 +327,13 @@ def _slice(words: list[str], c) -> dict:
     return d | {"span": " ".join(words[lo : hi + 1])}
 
 
+#: Every answer exactly as the endpoint returned it, before `_conditions`
+#: parses it and before split_partners, negate, graded and dedupe touch the
+#: result. Without this an error cannot be attributed: a wrong condition in the
+#: predictions file may be the model's, or may be something a guard introduced
+#: or failed to catch. Appended to, never cleared, so one run is one list.
+RAW: list[dict] = []
+
 #: Answers that only parsed because the tail was dropped. Truncation is a
 #: quality signal, not a detail, so it is counted and reported rather than
 #: absorbed silently by the salvage below.
@@ -398,6 +405,8 @@ def _ask(units: list[str]) -> list[list]:
     shown = [number(u) if POINT else u for u in units]
     convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
     raw = remote.generate(convs, BASE_URL, MODEL, SCHEMA, OUT)
+    RAW.extend({"pass": "clause", "unit": u, "answer": t}
+               for u, t in zip(units, raw, strict=True))
     return [_conditions(t, u.split()) for t, u in zip(raw, units, strict=True)]
 
 
@@ -416,6 +425,7 @@ def _dx(segs: list[str]) -> list:
         return []
     convs = [[{"role": "system", "content": _DX_SYSTEM}, {"role": "user", "content": text}]]
     raw = remote.generate(convs, BASE_URL, MODEL, DX_SCHEMA, OUT)
+    RAW.append({"pass": "diagnosis", "unit": text, "answer": raw[0]})
     return _conditions(raw[0], model=DxExtracted)
 
 

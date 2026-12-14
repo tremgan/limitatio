@@ -46,7 +46,23 @@ class LineOfTherapy(Condition):
 
 class PriorTherapy(Condition):
     kind: Literal["prior_therapy"] = "prior_therapy"
-    any_of: list[str]
+    # At least one, because an empty list silently disables the negation guard
+    # and inverts the clause. `compiler.negate` sets the flag by checking that a
+    # German cue precedes the concept it scopes over; with no concept there is
+    # nothing to scope over, so it leaves `negated` false and the predicate ends
+    # up *requiring* the therapy the text forbids. Measured on the annotated
+    # set, every one of the three polarity failures had `any_of: []`:
+    #
+    #     Es hat keine vorangehende Behandlung mit PARP-Inhibitoren stattgefunden
+    #     -> prior_therapy any_of=[] negated=false
+    #
+    # which is a silent approval, the one error the whole design exists to
+    # avoid. Nothing downstream could catch it: the span is verbatim, so
+    # `spans.verify` passes, and it is a real sentence, so `spans.vacuous` does
+    # too. Constraining the schema makes the empty list unreachable for a
+    # model decoding against it, rather than asking the prompt for one more
+    # thing it might ignore.
+    any_of: list[str] = Field(min_length=1)
     outcome: Outcome = "either"
 
 

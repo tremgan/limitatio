@@ -20,4 +20,11 @@ docker/
 CLAUDE.md
 mlruns/
 mlflow.db
+
+# Snapshots and the Delta table stay out, but the serving export is the one
+# thing the image genuinely carries -- `COPY data/predicates-*.json.gz` in the
+# Dockerfile reads it from here. Excluding the whole directory made that COPY
+# fail with "lstat /data: no such file or directory", and the break stayed
+# invisible for eighteen commits because none of them had reached CI yet.
 data/
+!data/predicates-*.json.gz
