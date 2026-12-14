@@ -95,6 +95,42 @@ The rules and the model fail in opposite directions -- the rules are precise and
 blind, the model complete and sloppy -- which is why the union of the two leads
 on both columns and is the compiler of record.
 
+## The vocabulary
+
+Ten condition kinds, and they are the whole contract: a compiler may say nothing
+else, because the schema the model is constrained to cannot express anything
+else. One real block, with each compiled condition underlined in the colour of
+its kind.
+
+![A Spezialitätenliste limitation block with every compiled condition underlined in the colour of its kind, and a legend giving each kind's meaning and decoded value](docs/condition-vocabulary.svg)
+
+Three things in that picture are the design rather than the illustration.
+
+**Every condition carries the characters it came from.** The underline is the
+`span`, stored on the condition and checked against the source: a span that is
+not a literal substring rejects the whole compile. It is the hallucination
+guard, the label-free recall measure and the citation a physician checks, which
+is why it rides along instead of being discarded after parsing.
+
+**Two lanes under one phrase mean two conditions read the same words
+differently.** "mindestens zwei Therapien" is a `line_of_therapy` -- at least
+two before this one, so this is third line -- and the start of a `prior_therapy`
+naming which drugs and demanding they failed. Neither reading is wrong and
+neither contains the other.
+
+**A kind is not a tag on the text, it is a decode.** `erwachsenen Patienten`
+becomes `min_years 18`, `mindestens zwei Therapien` becomes `min_line 3`,
+`395 mg alle 3 Wochen` becomes a rate the evaluator can compare a planned dose
+against. The German is the evidence; the decoded field is what a case is judged
+on. Where a kind's values are closed -- `severity` against the published scales,
+`prescriber_specialty` against the specialty list -- the vocabulary is enforced,
+because a kind with an open value space becomes the one a model reaches for when
+it wants to say something the schema has no room for.
+
+The figure is generated, not drawn: `uv run python docs/vocabulary_figure.py`
+rebuilds it from `eval/gold.json`, so it cannot drift from the schema or show
+prose the corpus does not contain.
+
 Apertus is the model because of what these texts are. They are Swiss
 administrative German and French, written in the register of federal ordinance
 prose, and a model that treats German as a translation target reads them worse
@@ -218,7 +254,7 @@ api.py                   /check, /qualifying, /healthz
 
 | module | what it does |
 |---|---|
-| `schema.py` | The nine condition types the live texts use, each with a `negated` flag, the `all_of` and `any_of` nodes, the three non-predicate buckets, and the `Case`. The contract both halves share, and the only thing they share. |
+| `schema.py` | The ten condition types the live texts use, each with a `negated` flag, the `all_of` and `any_of` nodes, the three non-predicate buckets, and the `Case`. The contract both halves share, and the only thing they share. |
 | `paths.py` | Where snapshots and artifacts live, relative to the working directory. Shared because the compiler writes the name the serving tier reads, and the two must agree without importing each other. |
 
 ### `compile/src/limitatio_compile`
