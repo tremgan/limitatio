@@ -1,0 +1,36 @@
+<View>
+  <Header value="$trademark  $indication_code"/>
+  <Text name="text" value="$text"/>
+  <Labels name="kind" toName="text" showInline="true">
+    <Label value="diagnosis" background="#2563EB"/>
+    <Label value="combination_partner" background="#EA580C"/>
+    <Label value="age" background="#7C3AED"/>
+    <Label value="line_of_therapy" background="#E11D48"/>
+    <Label value="prior_therapy" background="#059669"/>
+    <Label value="severity" background="#DC2626"/>
+    <Label value="dose_ceiling" background="#C026D3"/>
+    <Label value="risk_profile" background="#0891B2"/>
+    <Label value="lab_value" background="#4F46E5"/>
+    <Label value="prescriber_specialty" background="#0D9488"/>
+  </Labels>
+  <!-- the flag the whole product turns on: set it when the text FORBIDS -->
+  <Choices name="negated" toName="text" perRegion="true" choice="multiple"
+           visibleWhen="region-selected">
+    <Choice value="negated" background="#DC2626"/>
+  </Choices>
+  <Choices name="outcome" toName="text" perRegion="true" choice="single" visibleWhen="region-selected" whenLabelValue="prior_therapy"><Choice value="failed"/><Choice value="intolerant"/><Choice value="either"/></Choices>
+  <Choices name="per" toName="text" perRegion="true" choice="single" visibleWhen="region-selected" whenLabelValue="dose_ceiling"><Choice value="day"/><Choice value="week"/><Choice value="month"/><Choice value="administration"/></Choices>
+  <Choices name="op" toName="text" perRegion="true" choice="single" visibleWhen="region-selected" whenLabelValue="lab_value"><Choice value="&lt;"/><Choice value="&lt;="/><Choice value="&gt;"/><Choice value="&gt;="/><Choice value="=="/></Choices>
+  <TextArea name="any_of" toName="text" perRegion="true" editable="true" rows="1" placeholder="any_of" visibleWhen="region-selected" whenLabelValue="diagnosis,prior_therapy,prescriber_specialty,risk_profile"/>
+  <TextArea name="min_years" toName="text" perRegion="true" editable="true" rows="1" placeholder="min_years" visibleWhen="region-selected" whenLabelValue="age"/>
+  <TextArea name="max_years" toName="text" perRegion="true" editable="true" rows="1" placeholder="max_years" visibleWhen="region-selected" whenLabelValue="age"/>
+  <TextArea name="level" toName="text" perRegion="true" editable="true" rows="1" placeholder="level" visibleWhen="region-selected" whenLabelValue="severity"/>
+  <TextArea name="min_line" toName="text" perRegion="true" editable="true" rows="1" placeholder="min_line" visibleWhen="region-selected" whenLabelValue="line_of_therapy"/>
+  <TextArea name="max_line" toName="text" perRegion="true" editable="true" rows="1" placeholder="max_line" visibleWhen="region-selected" whenLabelValue="line_of_therapy"/>
+  <TextArea name="partner" toName="text" perRegion="true" editable="true" rows="1" placeholder="partner" visibleWhen="region-selected" whenLabelValue="combination_partner"/>
+  <TextArea name="mg" toName="text" perRegion="true" editable="true" rows="1" placeholder="mg" visibleWhen="region-selected" whenLabelValue="dose_ceiling"/>
+  <TextArea name="per_n" toName="text" perRegion="true" editable="true" rows="1" placeholder="per_n" visibleWhen="region-selected" whenLabelValue="dose_ceiling"/>
+  <TextArea name="analyte" toName="text" perRegion="true" editable="true" rows="1" placeholder="analyte" visibleWhen="region-selected" whenLabelValue="lab_value"/>
+  <TextArea name="value" toName="text" perRegion="true" editable="true" rows="1" placeholder="value" visibleWhen="region-selected" whenLabelValue="lab_value"/>
+  <TextArea name="unit" toName="text" perRegion="true" editable="true" rows="1" placeholder="unit" visibleWhen="region-selected" whenLabelValue="lab_value"/>
+</View>
