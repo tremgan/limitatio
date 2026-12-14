@@ -99,24 +99,25 @@ on both columns and is the compiler of record.
 
 Ten condition kinds, and they are the whole contract: a compiler may say nothing
 else, because the schema the model is constrained to cannot express anything
-else. One real block, with each compiled condition underlined in the colour of
-its kind.
+else. One real block, with each compiled condition highlighted in the colour of
+its kind. The five kinds this block does not use are greyed, with an example
+from elsewhere in the corpus.
 
-![A Spezialitätenliste limitation block with every compiled condition underlined in the colour of its kind, and a legend giving each kind's meaning and decoded value](docs/condition-vocabulary.svg)
+![A Spezialitätenliste limitation block with every compiled condition highlighted in the colour of its kind, and a legend giving each kind's meaning and decoded value](docs/condition-vocabulary.svg)
 
 Three things in that picture are the design rather than the illustration.
 
-**Every condition carries the characters it came from.** The underline is the
+**Every condition carries the characters it came from.** The highlight is the
 `span`, stored on the condition and checked against the source: a span that is
 not a literal substring rejects the whole compile. It is the hallucination
 guard, the label-free recall measure and the citation a physician checks, which
 is why it rides along instead of being discarded after parsing.
 
-**Two lanes under one phrase mean two conditions read the same words
-differently.** "mindestens zwei Therapien" is a `line_of_therapy` -- at least
-two before this one, so this is third line -- and the start of a `prior_therapy`
-naming which drugs and demanding they failed. Neither reading is wrong and
-neither contains the other.
+**A deeper tint is two conditions reading the same words differently.**
+"mindestens zwei Therapien" sits inside the longer `prior_therapy` band and is
+also a `line_of_therapy` of its own -- at least two treatments before this one,
+so this is third line, while the longer span names which drugs and demands they
+failed. Neither reading is wrong and the spans genuinely overlap.
 
 **A kind is not a tag on the text, it is a decode.** `erwachsenen Patienten`
 becomes `min_years 18`, `mindestens zwei Therapien` becomes `min_line 3`,

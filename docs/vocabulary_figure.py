@@ -1,9 +1,14 @@
-"""Render one real Limitatio block with its conditions underlined by kind.
+"""Render one real Limitatio block with its conditions highlighted by kind.
 
 Generated from eval/gold.json rather than drawn by hand, so the figure cannot
 drift from the schema or invent prose the corpus does not contain. Monospace
-text with a fixed advance width is what makes the underline positions exact
+text with a fixed advance width is what makes the highlight positions exact
 without font metrics.
+
+Highlights are translucent and drawn longest-first, so a span nested inside
+another shows as a deeper tint rather than hiding it: "mindestens zwei
+Therapien" is a line_of_therapy inside a longer prior_therapy, and both are
+real readings of the same words.
 """
 import json
 import pathlib
@@ -14,14 +19,14 @@ TRADEMARK = "Pomalidomid"
 WRAP = 76
 FS = 13.5           # font size
 CW = FS * 0.6       # monospace advance, exact for the stack below
-LH = 21             # line height
-LANE = 5            # underline bar height + gap
+LH = 24             # line height
 PAD = 28
-W = 940
+W = 900
 
 FONT = ("ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, "
         "'DejaVu Sans Mono', monospace")
 SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+GREY = "#9aa4af"    # the kinds this block does not use
 
 # Ten kinds, ten colours chosen for separation on white rather than for taste.
 COLOR = {
@@ -85,8 +90,7 @@ def main() -> None:
     block = next(b for b in gold if b["trademark"].startswith(TRADEMARK))
     text, conds = block["text"], block["conditions"]
 
-    # every condition's character range, longest first so a nested span gets a
-    # lane of its own rather than hiding under its container
+    # longest first, so a nested span lands on top of the one containing it
     spans = []
     for c in sorted(conds, key=lambda c: -len(c["span"])):
         at = text.find(c["span"])
@@ -95,38 +99,30 @@ def main() -> None:
             continue
         spans.append((at, at + len(c["span"]), c))
 
-    lines = wrap(text, WRAP)
-    out, y = [], PAD + 46
+    out, y = [], PAD + 34
 
-    # the block, line by line, with a lane of coloured bars under each
-    rows = []
-    for ls, ltext in lines:
+    for ls, ltext in wrap(text, WRAP):
         le = ls + len(ltext)
-        here = [(max(a, ls), min(b, le), c) for a, b, c in spans if a < le and b > ls]
-        lanes: list[list] = []
-        for a, b, c in here:
-            for lane in lanes:
-                if all(b <= x or a >= y_ for x, y_, _ in lane):
-                    lane.append((a, b, c))
-                    break
-            else:
-                lanes.append([(a, b, c)])
-        rows.append((ls, ltext, lanes))
-
-    for ls, ltext, lanes in rows:
+        for a, b, c in spans:
+            if a >= le or b <= ls:
+                continue
+            x = PAD + (max(a, ls) - ls) * CW
+            w = (min(b, le) - max(a, ls)) * CW
+            out.append(f'<rect x="{x:.1f}" y="{y - FS + 2.5:.1f}" width="{w:.1f}" '
+                       f'height="{FS + 5:.1f}" rx="3" fill="{COLOR[c["kind"]]}" '
+                       f'fill-opacity="0.26"/>')
+        # `textLength` pins the line to exactly len*CW regardless of which
+        # monospace font the renderer picks. Without it the 0.6em advance is a
+        # guess, it drifts a fraction per character, and by the end of a line
+        # the highlight sits a whole character short of the word it marks.
         out.append(f'<text x="{PAD}" y="{y}" font-family="{FONT}" font-size="{FS}" '
+                   f'textLength="{len(ltext) * CW:.1f}" lengthAdjust="spacing" '
                    f'fill="#1b1f24" xml:space="preserve">{escape(ltext)}</text>')
-        for li, lane in enumerate(lanes):
-            by = y + 5 + li * LANE
-            for a, b, c in lane:
-                x = PAD + (a - ls) * CW
-                out.append(f'<rect x="{x:.1f}" y="{by}" width="{(b - a) * CW:.1f}" height="3" '
-                           f'rx="1.5" fill="{COLOR[c["kind"]]}"/>')
-        y += LH + max(0, len(lanes) - 1) * LANE + (6 if lanes else 0)
+        y += LH
 
-    # legend: the kinds this block carries, then the rest with corpus examples
-    present = []
-    seen = set()
+    # legend: the kinds this block carries, in the order they appear, then the
+    # rest with an example from elsewhere in the corpus
+    present, seen = [], set()
     for _, _, c in sorted(spans, key=lambda s: s[0]):
         if c["kind"] not in seen:
             seen.add(c["kind"])
@@ -139,54 +135,36 @@ def main() -> None:
         if ex:
             others.append(ex)
 
-    y += 20
-    out.append(f'<text x="{PAD}" y="{y}" font-family="{SANS}" font-size="12.5" font-weight="600" '
-               f'fill="#1b1f24">What the compiler read out of it</text>')
-    y += 10
+    y += 16
     for c in present + others:
         y += 21
         k = c["kind"]
-        out.append(f'<rect x="{PAD}" y="{y - 9}" width="11" height="11" rx="2.5" fill="{COLOR[k]}"/>')
+        # a kind this block does not use is drawn entirely in grey: the colour
+        # is the link to a highlight above it, so spending one on a kind that
+        # highlights nothing here would send the reader hunting for it
+        live = k in seen
+        swatch = COLOR[k] if live else GREY
+        out.append(f'<rect x="{PAD}" y="{y - 9.5}" width="11" height="11" rx="2.5" '
+                   f'fill="{swatch}" fill-opacity="{0.26 if live else 0.5}" '
+                   f'stroke="{swatch}" stroke-opacity="0.75"/>')
         out.append(f'<text x="{PAD + 20}" y="{y}" font-family="{FONT}" font-size="12" '
-                   f'fill="#1b1f24" font-weight="600">{escape(k)}</text>')
-        out.append(f'<text x="{PAD + 200}" y="{y}" font-family="{SANS}" font-size="12" '
-                   f'fill="#57606a">{escape(MEANS[k])}</text>')
-        out.append(f'<text x="{PAD + 200}" y="{y + 14}" font-family="{FONT}" font-size="11.5" '
-                   f'fill="{COLOR[k]}">{escape(VALUE[k](c))}</text>')
-        if k not in seen:
-            out.append(f'<text x="{PAD + 640}" y="{y + 14}" font-family="{SANS}" font-size="10.5" '
-                       f'fill="#8c959f">not in this block</text>')
+                   f'fill="{"#1b1f24" if live else GREY}">{escape(k)}</text>')
+        out.append(f'<text x="{PAD + 192}" y="{y}" font-family="{SANS}" font-size="12" '
+                   f'fill="{"#57606a" if live else GREY}">{escape(MEANS[k])}</text>')
+        out.append(f'<text x="{PAD + 192}" y="{y + 14}" font-family="{FONT}" font-size="11.5" '
+                   f'fill="{COLOR[k] if live else GREY}">{escape(VALUE[k](c))}</text>')
         y += 14
+    y += PAD
 
-    y += 24
-    foot = ("Ten kinds in the schema; this block carries five. An underline sits under the exact "
-            "characters the condition was read from, and that span is stored with it: it is at once "
-            "the hallucination guard, the recall measure and the citation a physician can check. "
-            "Two lanes under one phrase mean two conditions read the same words differently.")
-    words, line, flow = foot.split(), "", []
-    for w in words:
-        if len(line) + len(w) + 1 > 112:
-            flow.append(line)
-            line = w
-        else:
-            line = f"{line} {w}".strip()
-    flow.append(line)
-    for i, part in enumerate(flow):
-        out.append(f'<text x="{PAD}" y="{y + i * 15}" font-family="{SANS}" font-size="11" '
-                   f'fill="#57606a">{escape(part)}</text>')
-    y += 15 * len(flow) + 16
+    head = (f'<text x="{PAD}" y="{PAD + 4}" font-family="{SANS}" font-size="14.5" '
+            f'font-weight="600" fill="#1b1f24">{escape(block["trademark"])} '
+            f'{escape(block["indication_code"])}</text>')
 
-    head = (f'<text x="{PAD}" y="{PAD + 6}" font-family="{SANS}" font-size="15" font-weight="600" '
-            f'fill="#1b1f24">{escape(block["trademark"])} {escape(block["indication_code"])}'
-            f' &#8212; one limitation block</text>'
-            f'<text x="{PAD}" y="{PAD + 25}" font-family="{SANS}" font-size="11.5" fill="#57606a">'
-            f'Spezialitätenliste prose, and the conditions compiled out of it</text>')
-
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{y}" '
-           f'viewBox="0 0 {W} {y}" role="img" '
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{y:.0f}" '
+           f'viewBox="0 0 {W} {y:.0f}" role="img" '
            f'aria-label="A Spezialitaetenliste limitation block with each compiled condition '
-           f'underlined in the colour of its kind">'
-           f'<rect width="{W}" height="{y}" rx="8" fill="#ffffff" stroke="#d8dee4"/>'
+           f'highlighted in the colour of its kind">'
+           f'<rect width="{W}" height="{y:.0f}" rx="8" fill="#ffffff" stroke="#d8dee4"/>'
            + head + "".join(out) + "</svg>\n")
 
     dst = pathlib.Path("docs/condition-vocabulary.svg")
