@@ -26,6 +26,7 @@ HI = FS + 10        # highlight height
 # the word rather than under it, which is the whole point: an overlapped span
 # has to look like two conditions, not like one with a stripe beneath.
 TOP = 0.35 * FS + HI / 2
+PADX = 3.5          # breathing room at each end of a highlighted stretch
 PAD = 28
 W = 900
 
@@ -115,15 +116,23 @@ def wrap(text: str, width: int):
 def runs(ls: int, ltext: str, spans):
     """The line split where its set of covering conditions changes.
 
-    Yields (start_col, end_col, kinds). A run covered by two conditions is what
-    an overlap looks like, and it gets one band per kind rather than a blend.
+    Yields (start_col, end_col, kinds, pad_left, pad_right). A run covered by
+    two conditions is what an overlap looks like, and it gets one band per kind
+    rather than a blend.
+
+    The padding flags are only true at the outer edges of a highlighted stretch.
+    Padding every run would widen the internal boundary where an overlap starts
+    too, and the two runs would then overlap and paint one colour over the
+    other -- exactly the seam the padding is supposed to avoid.
     """
     le = ls + len(ltext)
     cover = [tuple(c["kind"] for a, b, c in spans if a <= i < b) for i in range(ls, le)]
     start = 0
     for i in range(1, len(cover) + 1):
         if i == len(cover) or cover[i] != cover[start]:
-            yield start, i, cover[start]
+            yield (start, i, cover[start],
+                   start == 0 or not cover[start - 1],
+                   i == len(cover) or not cover[i])
             start = i
 
 
@@ -144,11 +153,12 @@ def main() -> None:
     out, y = [], PAD + 36
 
     for ls, ltext in wrap(text, WRAP):
-        for a, b, kinds in runs(ls, ltext, spans):
+        for a, b, kinds, lpad, rpad in runs(ls, ltext, spans):
             x, w = PAD + a * CW, (b - a) * CW
+            rx, rw = x - PADX * lpad, w + PADX * (lpad + rpad)
             for j, k in enumerate(kinds):          # one band per covering kind
                 h = HI / len(kinds)
-                out.append(f'<rect x="{x:.1f}" y="{y - TOP + j * h:.1f}" width="{w:.1f}" '
+                out.append(f'<rect x="{rx:.1f}" y="{y - TOP + j * h:.1f}" width="{rw:.1f}" '
                            f'height="{h:.1f}" fill="{COLOR[k]}"/>')
             out.append(f'<text x="{x:.1f}" y="{y}" font-family="{FONT}" font-size="{FS}" '
                        f'textLength="{w:.1f}" lengthAdjust="spacing" '
@@ -174,7 +184,7 @@ def main() -> None:
         y += 21
         k = c["kind"]
         live = k in seen
-        out.append(f'<rect x="{PAD}" y="{y - 10}" width="12" height="12" rx="2" '
+        out.append(f'<rect x="{PAD}" y="{y - 10}" width="12" height="12" '
                    f'fill="{COLOR[k] if live else "#ffffff"}" '
                    f'stroke="{GREY}" stroke-width="{0 if live else 1}"/>')
         out.append(f'<text x="{PAD + 22}" y="{y}" font-family="{FONT}" font-size="12" '
