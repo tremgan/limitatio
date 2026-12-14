@@ -61,6 +61,32 @@ dx_block = true
 backend = "pydantic_ai"
 out = 2048
 
+[run.block-pai]
+# The whole plain text in one call: no segmentation, no routing, no structure
+# parser. Exists because the routing was built for an 8B that could not hold a
+# block, and measured on the 70B it is what the input-sufficiency numbers argue
+# for -- 27 per cent of condition-bearing sentences never reach the clause
+# pipeline, and none of that can happen here because nothing is dropped.
+# Everything but `unit` matches [run.dx-pai], so the comparison is the
+# segmentation and nothing else. Two calls a block instead of four and a half.
+model = "swiss-ai/apertus-v1.5-70b"
+unit = "block"
+dx_block = true
+backend = "pydantic_ai"
+out = 4096
+
+[run.routed-pai]
+# Routing kept, splitting dropped: the condition-routed segments joined into a
+# single call. The third corner of the square -- [run.dx-pai] is routed and
+# split, [run.block-pai] is neither -- so between them this says whether the
+# clause pipeline's recall comes from what the router removes or from the size
+# of what is left.
+model = "swiss-ai/apertus-v1.5-70b"
+unit = "routed"
+dx_block = true
+backend = "pydantic_ai"
+out = 4096
+
 [run.segment]
 # The flat split on markup, which is what ran before the structure parser.
 # Kept so the parser's contribution stays measurable.

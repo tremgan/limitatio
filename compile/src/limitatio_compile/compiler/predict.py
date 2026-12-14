@@ -7,6 +7,7 @@ is on identical text.
 """
 
 import argparse
+import concurrent.futures
 import datetime as dt
 import hashlib
 import json
@@ -29,24 +30,31 @@ def _dump(conds) -> list[dict]:
     return [json.loads(c.model_dump_json()) for c in conds]
 
 
+def _one_block(r: dict, compiler: str) -> dict:
+    segs = _segments(r)
+    if compiler == "llm":
+        # names the block for `llm._record`, so every answer this thread
+        # provokes is tagged without threading the hash through `_entry`
+        llm.set_block(r["text_hash"])
+        entry = llm._entry(segs)
+        conds = entry.of if entry else []
+    else:
+        conds = graded(dedupe(negate(split_partners(
+            [c for s in segs for c in baseline._conditions(s)]))))
+    return {"text_hash": r["text_hash"], "trademark": r["trademark"],
+            "indication_code": r["indication_code"], "pred": _dump(conds)}
+
+
 def predict(rows: list[dict], compiler: str) -> list[dict]:
-    out = []
-    for r in rows:
-        segs = _segments(r)
-        if compiler == "llm":
-            # which raw answers belong to this block, so an error in the
-            # predictions can be traced back to the answer it came from
-            first = len(llm.RAW)
-            entry = llm._entry(segs)
-            conds = entry.of if entry else []
-            for e in llm.RAW[first:]:
-                e["text_hash"] = r["text_hash"]
-        else:
-            conds = graded(dedupe(negate(split_partners(
-                [c for s in segs for c in baseline._conditions(s)]))))
-        out.append({"text_hash": r["text_hash"], "trademark": r["trademark"],
-                    "indication_code": r["indication_code"], "pred": _dump(conds)})
-    return out
+    """Blocks in parallel, answers in the order asked.
+
+    `executor.map` preserves order, so the predictions file does not depend on
+    which block happened to finish first.
+    """
+    if compiler != "llm" or llm.BLOCKS <= 1:
+        return [_one_block(r, compiler) for r in rows]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=llm.BLOCKS) as pool:
+        return list(pool.map(lambda r: _one_block(r, compiler), rows))
 
 
 def meta(compiler: str, gold: pathlib.Path) -> dict:
