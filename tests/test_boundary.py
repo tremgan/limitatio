@@ -16,7 +16,12 @@ CORE = ROOT / "core" / "src" / "limitatio_core"
 SERVE = ROOT / "serve" / "src" / "limitatio"
 COMPILE = ROOT / "compile" / "src" / "limitatio_compile"
 
-FORBIDDEN = re.compile(r"\b(limitatio_compile|torch|vllm|transformers|outlines|xgrammar|pydantic_ai)\b")
+FORBIDDEN = re.compile(
+    # `openai` joined this list when the compiler stopped hand-rolling the
+    # endpoint client: serving holds patient data and must carry no way to
+    # reach a model at all, a hosted one least of all.
+    r"\b(limitatio_compile|torch|vllm|transformers|outlines|xgrammar|pydantic_ai|openai)\b"
+)
 SERVING = re.compile(r"\b(limitatio\.\w+|fastapi|uvicorn)\b")
 
 

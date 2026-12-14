@@ -12,6 +12,15 @@ dependencies = [
     "deltalake>=0.22",
     "limitatio-core",
     "pyarrow>=17",
+    # `limitatio-score` resamples blocks through scipy.stats.bootstrap rather
+    # than a hand-rolled loop. Both arrive with mlflow anyway, and neither
+    # reaches the serving image, which depends on none of this.
+    "numpy>=2.0",
+    "scipy>=1.15",
+    # The endpoint speaks the OpenAI protocol, so the official client speaks it
+    # back: auth, JSON, timeouts and the retry policy, none of them ours to
+    # maintain. It pulls httpx and anyio and nothing model-shaped.
+    "openai>=1.60",
 ]
 
 [project.optional-dependencies]

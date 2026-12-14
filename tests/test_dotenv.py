@@ -14,7 +14,7 @@ CODE = (
 
 
 def run(cwd, env=None):
-    out = subprocess.run([sys.executable, "-c", CODE], cwd=cwd, text=True,
+    out = subprocess.run([sys.executable, "-c", CODE], check=False, cwd=cwd, text=True,
                          capture_output=True, env={**os.environ, **(env or {})})
     assert out.returncode == 0, out.stderr
     found, value = out.stdout.splitlines()
