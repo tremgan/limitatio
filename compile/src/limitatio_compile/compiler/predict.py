@@ -34,8 +34,13 @@ def predict(rows: list[dict], compiler: str) -> list[dict]:
     for r in rows:
         segs = _segments(r)
         if compiler == "llm":
+            # which raw answers belong to this block, so an error in the
+            # predictions can be traced back to the answer it came from
+            first = len(llm.RAW)
             entry = llm._entry(segs)
             conds = entry.of if entry else []
+            for e in llm.RAW[first:]:
+                e["text_hash"] = r["text_hash"]
         else:
             conds = graded(dedupe(negate(split_partners(
                 [c for s in segs for c in baseline._conditions(s)]))))
@@ -85,6 +90,15 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"meta": m, "rows": preds}, ensure_ascii=False, indent=1) + "\n")
     print(f"{len(preds)} blocks, {sum(len(p['pred']) for p in preds)} conditions -> {out}")
+
+    # The answers as they arrived, beside the predicates they became. Kept in
+    # its own file because scoring never needs it and it is several times the
+    # size, but without it no error can be attributed to a stage.
+    if a.compiler == "llm" and llm.RAW:
+        raw_out = out.with_name(out.name.replace("preds-", "raw-", 1))
+        raw_out.write_text(json.dumps({"meta": m, "answers": llm.RAW},
+                                      ensure_ascii=False, indent=1) + "\n")
+        print(f"{len(llm.RAW)} raw answers -> {raw_out}")
 
 
 if __name__ == "__main__":
