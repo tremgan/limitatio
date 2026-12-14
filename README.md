@@ -15,6 +15,41 @@ physician, before they spend five hours writing a cost-coverage request under
 Art. 71a-d KVV, whether they need to file one at all and what it has to
 contain.[^legal]
 
+## The vocabulary
+
+Ten condition kinds, and they are the whole contract: a compiler may say nothing
+else. One real block below, each compiled condition tinted in the colour of its
+kind, with the five kinds this block does not use greyed out.
+
+![A Spezialitätenliste limitation block with every compiled condition highlighted in the colour of its kind, and a legend giving each kind's meaning and decoded value](docs/condition-vocabulary.svg)
+
+**Every condition carries the characters it came from.** The tint marks the
+`span`, stored on the condition and checked against the source: a span that is
+not a literal substring rejects the whole compile. It is the hallucination
+guard, the label-free recall measure and the citation a physician checks.
+
+**Two stacked rules are two conditions reading the same words differently.**
+"mindestens zwei Therapien" is a `line_of_therapy` — at least two treatments
+before this, so third line — and the opening of a `prior_therapy` naming which
+drugs and demanding they failed. Neither reading contains the other.
+
+**A kind is not a tag, it is a decode.** `erwachsenen Patienten` becomes
+`min_years 18`; `395 mg alle 3 Wochen` becomes a rate the evaluator compares a
+planned dose against. Where a kind's values are closed — `severity` against the
+published scales, `prescriber_specialty` against the specialty list — the
+vocabulary is enforced, because a kind with an open value space becomes the one
+a model reaches for when it wants to say something the schema has no room for.
+Removing `diagnosis` from the clause pass sent the disease straight into
+`severity` while that was free text: 17 came back carrying `multiplem Myelom` or
+`HR-positiv`, none a grade.
+
+Apertus is the model because of what these texts are: Swiss administrative
+German and French in the register of federal ordinance prose. Its corpus is
+openly documented and includes the Swiss legal and administrative web these
+documents come from, and the weights, the data and the licence are all nameable
+— which is the difference between a compiled predicate you can defend to a
+regulator and one you cannot.
+
 ## Results
 
 Scored against 50 blocks and 144 conditions in `eval/gold.json`, **written by a
@@ -89,44 +124,6 @@ Recall is the binding constraint: about 11 points short, against 24 for
 precision, but a missed condition is the error that costs coverage and an extra
 one costs a line of paperwork.
 
-## The vocabulary
-
-Ten condition kinds, and they are the whole contract: a compiler may say nothing
-else. One real block below, each compiled condition tinted in the colour of its
-kind, with the five kinds this block does not use greyed out.
-
-![A Spezialitätenliste limitation block with every compiled condition highlighted in the colour of its kind, and a legend giving each kind's meaning and decoded value](docs/condition-vocabulary.svg)
-
-**Every condition carries the characters it came from.** The tint marks the
-`span`, stored on the condition and checked against the source: a span that is
-not a literal substring rejects the whole compile. It is the hallucination
-guard, the label-free recall measure and the citation a physician checks.
-
-**Two stacked rules are two conditions reading the same words differently.**
-"mindestens zwei Therapien" is a `line_of_therapy` — at least two treatments
-before this, so third line — and the opening of a `prior_therapy` naming which
-drugs and demanding they failed. Neither reading contains the other.
-
-**A kind is not a tag, it is a decode.** `erwachsenen Patienten` becomes
-`min_years 18`; `395 mg alle 3 Wochen` becomes a rate the evaluator compares a
-planned dose against. Where a kind's values are closed — `severity` against the
-published scales, `prescriber_specialty` against the specialty list — the
-vocabulary is enforced, because a kind with an open value space becomes the one
-a model reaches for when it wants to say something the schema has no room for.
-Removing `diagnosis` from the clause pass sent the disease straight into
-`severity` while that was free text: 17 came back carrying `multiplem Myelom` or
-`HR-positiv`, none a grade.
-
-The figure is generated: `uv run python docs/vocabulary_figure.py` rebuilds it
-from `eval/gold.json`, so it cannot drift from the schema.
-
-Apertus is the model because of what these texts are: Swiss administrative
-German and French in the register of federal ordinance prose. Its corpus is
-openly documented and includes the Swiss legal and administrative web these
-documents come from, and the weights, the data and the licence are all nameable
-— which is the difference between a compiled predicate you can defend to a
-regulator and one you cannot.
-
 ## Design
 
 Two jobs, kept apart.
@@ -152,17 +149,6 @@ Two guards, because they fail differently.
 - **Recall.** Span coverage, the share of source characters claimed by some span,
   needs no labels. Low coverage means a dropped clause or legitimately
   non-conditional prose, so it ranks the blocks worth reading by hand.
-
-Negation is a flag on the condition rather than a `Not` node. Seven of fifty
-sampled blocks negate a clause — "Keine vorherige systemische Behandlung" — and
-every one negates a single clause rather than a group, so a flag keeps the
-schema non-recursive.
-
-Three things stay out of the predicate: stopping rules ("abandon at week twelve
-if there is no response") are obligations after approval, the
-prior-cost-approval requirement is a procedural flag, and price-model paragraphs
-are mechanics between company and insurer, routed away by rule before anything
-reads them as patient criteria.
 
 ## Layout
 
@@ -205,11 +191,6 @@ answer, what validated, every guard stage replayed, the final predicate and the
 annotation. The parse and the guards are pure, so it rebuilds from stored
 answers with no model, which is what separates a model error from a
 post-processing one.
-
-**No data lives in this repository.** `data/` is ignored; the one tracked sample
-is `tests/fixtures/sl-sample.json.gz`, 34 KB, so CI never calls the federal API.
-Two snapshots predate the move to the lake and remain in git history — they came
-from the open federal API, so nothing in them is confidential.
 
 Why a lakehouse for 2,255 rows, which is not scale: the questions that matter
 are what changed between two publications and which text was in force on a given
