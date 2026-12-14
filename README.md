@@ -26,9 +26,9 @@ Scored against 50 blocks and 144 conditions in `eval/gold.json`, which a model
 wrote. **Read every number below through that:** the annotation is missing
 about 124 conditions and 28 of the 144 present are wrong. Exclusions are the
 worst of it -- 8 of 144 carry `negated` -- so recall and the silent-approval
-count measure the labels as much as the compiler. `limitatio-annotate` builds a
-Label Studio project to fix it; until someone has, nothing here is
-load-bearing.
+count measure the labels as much as the compiler. `limitatio-annotate` builds
+the Label Studio project for the review; read the numbers as provisional until
+it is done.
 
 `det` scores whether the clause was noticed, `exact` whether the decoded fields
 and polarity agree too, and `safe` is the share of blocks where
@@ -88,7 +88,7 @@ That arithmetic decides what the product can honestly claim.
 |---|---|---|---|
 | **Drafting aid** (the goal) | **≥ 90%** | **≥ 70%** | Surfaces the clauses and the missing facts; never asserts coverage. ~75% of blocks complete, so a reviewer verifies a list instead of re-reading the prose. Under ~0.7 extra conditions per block. |
 | **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and it is also where a tool stops being a drafting aid and starts being a medical device. |
-| **Today** (highest recall: the Pydantic AI run) | 79.2% [72.4, 85.6] | 46.3% [40.0, 55.0] | 55% of blocks complete, the best of any run. Measured against an annotation that is itself missing about 124 conditions, so the true recall is lower. |
+| **Today** (highest recall: the Pydantic AI run) | 79.2% [72.4, 85.6] | 46.3% [40.0, 55.0] | 55% of blocks complete, the best of any run. Against unreviewed annotations. |
 
 Recall is the binding constraint: ~11 points short against ~24 for precision,
 but a missed condition is the error that costs coverage and an extra one only
