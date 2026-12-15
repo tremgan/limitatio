@@ -9,12 +9,43 @@ Set LIMITATIO_FULL_SNAPSHOT to a real sl-YYYY-MM.json.gz to run the same tests
 over the whole corpus.
 """
 
+import json
 import os
 import pathlib
 
 import pytest
 
 FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "sl-sample.json.gz"
+VOCAB = pathlib.Path(__file__).parent.parent / "vocab"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def vocabulary(tmp_path_factory):
+    """Point every lookup at the sample and the tracked vocabulary, never at a
+    developer's `data/`.
+
+    `data/` is gitignored, so an index built there exists on one machine and not
+    in CI: two tests that asserted the vocabulary resolves Sunitinib passed
+    locally and failed on the runner. It was also order-dependent, because
+    `atc.default` is `lru_cache(maxsize=1)` and the `served` fixture moved
+    LIMITATIO_DATA underneath it mid-session. Autouse, so no test can opt back
+    into the ambient one by forgetting to ask.
+    """
+    from limitatio_compile import atc as build_atc
+    from limitatio_compile import pull
+    from limitatio_core import atc, vocab
+
+    d = tmp_path_factory.mktemp("vocabulary")
+    (d / "atc-drugs.json").write_text(
+        json.dumps(build_atc.build(pull.load(FIXTURE)), ensure_ascii=False)
+    )
+    os.environ["LIMITATIO_DATA"] = str(d)
+    os.environ["LIMITATIO_VOCAB"] = str(VOCAB)
+    for cache in (atc.default, vocab.specialties, vocab.grades):
+        cache.cache_clear()
+    yield d
+    for cache in (atc.default, vocab.specialties, vocab.grades):
+        cache.cache_clear()
 
 
 @pytest.fixture(scope="session")
@@ -44,16 +75,18 @@ def compiled(blocks):
 
 
 @pytest.fixture(scope="session")
-def served(compiled, tmp_path_factory):
-    """Export the compiled predicates and point the serving store at them."""
+def served(compiled, vocabulary):
+    """Export the compiled predicates beside the test vocabulary.
+
+    The same directory on purpose: LIMITATIO_DATA carries both the artifact and
+    the drug index, so giving the artifact its own would take the vocabulary
+    away from every test that ran after this fixture.
+    """
     from limitatio import store
     from limitatio_compile import lake
 
     lims, _ = compiled
-    d = tmp_path_factory.mktemp("artifact")
-    lake.export(lims, d / "predicates-test.json.gz")
-    os.environ["LIMITATIO_DATA"] = str(d)
+    lake.export(lims, vocabulary / "predicates-test.json.gz")
     store.by_trademark.cache_clear()
     yield store
     store.by_trademark.cache_clear()
-    os.environ.pop("LIMITATIO_DATA", None)

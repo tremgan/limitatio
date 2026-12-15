@@ -107,19 +107,22 @@ def test_prior_therapy_matches_in_both_directions():
 
 
 def test_the_vocabulary_connects_a_drug_to_the_class_the_text_names():
-    """"Sunitinib" and "zielgerichtete Therapie gegen VEGF" share no characters,
-    so no string rule can connect them and the lexical evaluator refused a true
-    request. The class entry resolves both sides to codes and L01EX01 is inside
-    it, which is the whole point of carrying ATC rather than matching text."""
+    """"Cabozantinib" and "zielgerichtete Therapie gegen VEGF" share no
+    characters, so no string rule can connect them and the lexical evaluator
+    refused a true request. The class entry resolves both sides to codes and
+    L01EX07 is inside it, which is the point of carrying ATC rather than text.
+
+    The drug is one the tracked sample carries, so this holds in CI: `data/` is
+    gitignored and an index built there exists on one machine only."""
     from limitatio_core.schema import PriorTherapy, PriorTherapyRecord
 
     cond = PriorTherapy(
         span="nach vorangegangener zielgerichteter Therapie gegen VEGF",
         any_of=["zielgerichteter Therapie gegen VEGF (vaskularer endothelialer Wachstumsfaktor)"],
     )
-    assert evaluate(cond, Case(prior_therapies=[PriorTherapyRecord(name="Sunitinib")])) is True
-    unrelated = Case(prior_therapies=[PriorTherapyRecord(name="Metformin")])
-    assert evaluate(cond, unrelated) is False, "a drug outside the class is not a match"
+    assert evaluate(cond, Case(prior_therapies=[PriorTherapyRecord(name="Cabozantinib")])) is True
+    outside = Case(prior_therapies=[PriorTherapyRecord(name="Prednison")])
+    assert evaluate(cond, outside) is False, "a drug outside the class is not a match"
 
 
 def test_a_negated_condition_inverts_but_keeps_unknown_unknown():
@@ -170,16 +173,16 @@ def test_a_negated_concept_cannot_be_satisfied_by_a_lexical_miss():
 
 def test_a_negated_class_the_vocabulary_resolves_is_decided_not_abstained():
     """The other half of the same guard: when ATC *can* place the drug inside
-    the forbidden class, abstaining would be the wrong answer. Pembrolizumab is
-    L01FF02 and Checkpoint-Inhibitoren is L01FF, so the exclusion fires."""
+    the forbidden class, abstaining would be the wrong answer. Prednison is
+    H02AB07 and Glukokortikoide is H02AB, so the exclusion fires."""
     from limitatio_core.schema import PriorTherapy, PriorTherapyRecord
 
     forbidden = PriorTherapy(
-        span="Ohne Therapie mit Checkpoint-Inhibitoren",
-        any_of=["Checkpoint-Inhibitoren"],
+        span="Ohne vorgängige Therapie mit Glukokortikoiden",
+        any_of=["Glukokortikoiden"],
         negated=True,
     )
-    had_one = Case(prior_therapies=[PriorTherapyRecord(name="Pembrolizumab")])
+    had_one = Case(prior_therapies=[PriorTherapyRecord(name="Prednison")])
     assert evaluate(forbidden, had_one) is False
     assert report(forbidden, had_one)["violated"] == [forbidden.span]
 
