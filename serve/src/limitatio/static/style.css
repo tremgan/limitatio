@@ -1,122 +1,135 @@
-/* Swiss Style / International Typographic.
-   Tokens and the grid, button, input and section conventions are taken from
-   NovusGFX/retro-design-system (MIT), styles/41-swiss-intl and
-   tokens/41-swiss-intl.css, copied rather than linked so the page makes no
-   third-party request. */
+/* Flat Design 2013.
+   Palette and font stack from NovusGFX/retro-design-system (MIT),
+   tokens/35-flat-2013.css, copied rather than linked so the page makes no
+   third-party request. The language rather than the page: flat fills, no
+   shadow, no bevel, no gradient, white panels on a cool grey ground, a light
+   hero weight, and colour used semantically -- which suits a three-valued
+   answer, since each verdict gets its own.
+
+   The verdict word is always spelled out, so colour is never the only carrier. */
 :root {
-  --paper: #f4f3ee;
-  --ink: #0a0a0a;
-  --red: #e63946;
-  --muted: #6a6a6a;
-  --line: #0a0a0a;
-  --font: "Helvetica Neue", "Akzidenz-Grotesk", Helvetica, "Nimbus Sans", Arial, sans-serif;
+  --bg: #ecf0f1;
+  --panel: #ffffff;
+  --dark: #34495e;
+  --darker: #2c3e50;
+  --turq: #1abc9c;
+  --turq-dark: #16a085;
+  --green: #2ecc71;
+  --blue: #3498db;
+  --red: #e74c3c;
+  --silver: #bdc3c7;
+  --gray: #95a5a6;
+  --font: "Helvetica Neue Light", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
 }
-/* Inverted, not restyled: the same four values, so the one accent stays one. */
+/* 2013 had no dark mode. Inverted on the same tokens rather than restyled, so
+   the semantic colours keep their meaning. */
 @media (prefers-color-scheme: dark) {
-  :root { --paper: #0a0a0a; --ink: #f4f3ee; --red: #ff5a46; --muted: #8e8e8e; --line: #f4f3ee; }
+  :root { --bg: #22313f; --panel: #2c3e50; --dark: #ecf0f1; --darker: #ffffff; --silver: #46637f; }
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--bg);
+  color: var(--dark);
   font-family: var(--font);
-  font-weight: 400;
+  font-weight: 300;
   font-size: 15px;
-  line-height: 1.4;
-  padding: 60px 60px 40px;
+  line-height: 1.55;
+  padding: 48px 32px 40px;
   -webkit-font-smoothing: antialiased;
   text-size-adjust: 100%;
 }
 
-.page {
-  max-width: 960px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: 20px;
-}
+.page { max-width: 1000px; margin: 0 auto; }
 
 .hdr {
-  grid-column: 1 / -1;
   display: flex;
   justify-content: space-between;
-  gap: 20px;
+  gap: 18px;
   flex-wrap: wrap;
-  border-bottom: 2px solid var(--line);
-  padding-bottom: 8px;
-  margin-bottom: 20px;
-  font-size: 11px;
-  letter-spacing: 2px;
-  text-transform: uppercase;
+  font-size: 12px;
+  color: var(--gray);
+  padding-bottom: 22px;
 }
 
 h1 {
-  grid-column: 1 / 13;
-  font-weight: 700;
-  font-size: 110px;
-  line-height: 0.9;
-  letter-spacing: -4px;
+  font-weight: 300;
+  font-size: 64px;
+  line-height: 1.05;
+  letter-spacing: -1px;
+  color: var(--darker);
 }
-.red { color: var(--red); }
+.accent { color: var(--turq); font-weight: 400; }
 
 .big-sub {
-  grid-column: 1 / 9;
-  font-size: 20px;
-  font-weight: 400;
-  line-height: 1.3;
-  margin-top: 20px;
-}
-.big-sub b { font-weight: 700; }
-
-.sidebar {
-  grid-column: 9 / 13;
-  margin-top: 20px;
-  padding-left: 14px;
-  border-left: 2px solid var(--red);
-  font-size: 13px;
+  font-size: 19px;
+  font-weight: 300;
   line-height: 1.5;
-  color: var(--muted);
+  margin-top: 18px;
+  max-width: 62ch;
+  color: var(--dark);
 }
-.sidebar b { color: var(--ink); font-weight: 700; }
+.big-sub b { font-weight: 400; color: var(--darker); }
 
-.red-bar { grid-column: 1 / -1; height: 20px; background: var(--red); margin: 30px 0 10px; }
+/* A flat tile, which is what 2013 did instead of a rule with a note beside it. */
+.sidebar {
+  margin-top: 24px;
+  padding: 18px 20px;
+  background: var(--panel);
+  border-top: 4px solid var(--red);
+  font-size: 14px;
+  color: var(--gray);
+  max-width: 62ch;
+}
+.sidebar b { color: var(--darker); font-weight: 400; }
 
-.section { grid-column: 1 / -1; }
+.accent-bar { display: none; }  /* the era separated with whitespace, not rules */
+
+.section { margin-top: 38px; }
 
 h2 {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 3px;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 1.5px;
   text-transform: uppercase;
-  margin: 20px 0 14px;
-  border-top: 1px solid var(--line);
-  padding-top: 6px;
+  color: var(--gray);
+  margin-bottom: 16px;
 }
-h2 .num { color: var(--red); margin-right: 12px; }
+/* The numbered step as a flat square badge. */
+h2 .num {
+  display: inline-block;
+  background: var(--turq);
+  color: #fff;
+  padding: 3px 9px;
+  margin-right: 10px;
+  border-radius: 3px;
+  font-size: 12px;
+}
 
-p { margin-bottom: 8px; }
-a { color: inherit; text-underline-offset: 2px; }
+p { margin-bottom: 10px; }
+a { color: var(--blue); text-decoration: none; }
+a:hover { text-decoration: underline; }
 
-.hint { font-size: 13px; color: var(--muted); max-width: 60ch; margin: 10px 0; }
+.hint { font-size: 14px; color: var(--gray); max-width: 62ch; margin: 10px 0; }
 
 summary {
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  padding: 6px 0;
+  font-size: 14px;
+  color: var(--blue);
+  padding: 8px 0;
 }
-details { margin-bottom: 12px; }
+details { margin-bottom: 14px; }
 
 pre {
-  font: 12px/1.5 var(--mono);
+  font: 12.5px/1.6 var(--mono);
   white-space: pre-wrap;
-  border: 1px solid var(--line);
-  padding: 14px;
+  background: var(--panel);
+  color: var(--dark);
+  border: none;
+  border-radius: 3px;
+  padding: 16px;
   max-height: 260px;
   overflow: auto;
   margin-bottom: 12px;
@@ -124,108 +137,143 @@ pre {
 
 textarea {
   width: 100%;
-  padding: 12px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--ink);
-  font: 12.5px/1.5 var(--mono);
+  padding: 14px;
+  border: 2px solid var(--silver);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--dark);
+  font: 12.5px/1.6 var(--mono);
 }
-textarea:focus { outline: none; border-color: var(--red); }
+textarea:focus { outline: none; border-color: var(--turq); }
 
-/* Form: the 12-column grid again, three fields to a row. */
 .fields { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px 20px; }
 .field { grid-column: span 4; }
-.field.submit { grid-column: 1 / -1; margin-top: 10px; }
+.field.submit { grid-column: 1 / -1; margin-top: 12px; display: flex; gap: 12px; flex-wrap: wrap; }
 
 .k {
   display: block;
-  margin-bottom: 5px;
-  font-size: 11px;
-  letter-spacing: 2px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  letter-spacing: 0.5px;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--gray);
 }
 
 .input {
   font-family: var(--font);
   font-size: 15px;
-  background: transparent;
-  color: var(--ink);
-  border: none;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  padding: 8px 0;
+  font-weight: 300;
+  background: var(--panel);
+  color: var(--dark);
+  border: 2px solid transparent;
+  border-radius: 3px;
+  padding: 11px 12px;
   width: 100%;
 }
-.input:focus { outline: none; border-bottom-color: var(--red); }
-.input::placeholder { color: var(--muted); }
+.input:focus { outline: none; border-color: var(--turq); }
+.input::placeholder { color: var(--silver); }
 
+/* Flat fill, no gradient, no shadow, and a darker shade of the same hue on
+   hover, which is the whole interaction vocabulary of the era. */
 .btn {
   font-family: var(--font);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  background: var(--ink);
-  color: var(--paper);
-  border: none;
-  border-radius: 0;
-  padding: 10px 22px;
+  font-size: 15px;
+  font-weight: 400;
+  background: var(--turq);
+  color: #fff;
+  border: 2px solid var(--turq);
+  border-radius: 3px;
+  padding: 11px 26px;
   cursor: pointer;
 }
-.btn:hover { background: var(--red); color: var(--paper); }
-.btn-outline { background: transparent; color: var(--ink); border: 1px solid var(--line); }
-.btn-outline:hover { background: var(--ink); color: var(--paper); }
+.btn:hover { background: var(--turq-dark); border-color: var(--turq-dark); }
+/* The 2013 ghost button. */
+.btn-outline { background: transparent; color: var(--blue); border-color: var(--blue); }
+.btn-outline:hover { background: var(--blue); border-color: var(--blue); color: #fff; }
 
-/* Result. One accent: a refusal is red, everything else is ink or muted, and
-   the verdict is spelled out, so the colour is never the only carrier. */
-.block { border-top: 1px solid var(--line); padding: 14px 0; }
-.block:first-child { border-top: none; }
+/* One panel per indication block, with the verdict as the band across its top:
+   red refuses, green holds, grey is the request still being incomplete. */
+.block {
+  background: var(--panel);
+  border-radius: 3px;
+  border-top: 4px solid var(--silver);
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+.block:first-child { border-top: 4px solid var(--silver); }
 .head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 
-.verdict { font-size: 13px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+.verdict {
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
 .violated { color: var(--red); }
-.satisfied { color: var(--ink); }
-.unknown { color: var(--muted); }
+.satisfied { color: var(--turq-dark); }
+.unknown { color: var(--gray); }
 
-.meta { font: 12px/1.4 var(--mono); color: var(--muted); }
+.meta { font: 12px/1.5 var(--mono); color: var(--gray); }
 
 .lbl {
-  font-size: 11px;
-  letter-spacing: 2px;
+  font-size: 12px;
+  letter-spacing: 0.5px;
   text-transform: uppercase;
-  color: var(--muted);
-  margin: 16px 0 7px;
+  color: var(--gray);
+  margin: 18px 0 8px;
 }
 
 .span {
-  margin-bottom: 7px;
-  padding-left: 14px;
-  border-left: 2px solid var(--muted);
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  background: var(--bg);
+  border-left: 4px solid var(--silver);
+  border-radius: 0 3px 3px 0;
   font-size: 14.5px;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 .span.v { border-left-color: var(--red); }
-.span.m { border-left-color: var(--ink); }
+.span.m { border-left-color: var(--blue); }
+
+/* The block prose, with the clause the verdict turned on marked in place. The
+   mark carries the same colour as the list above it, so the two read as one
+   claim: this sentence, for this reason. */
+.prose {
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--dark);
+  background: var(--bg);
+  border-radius: 3px;
+  padding: 12px 14px;
+  margin-top: 4px;
+}
+mark {
+  background: none;
+  padding: 1px 2px;
+  border-radius: 2px;
+  color: inherit;
+}
+mark.v { background: rgba(231, 76, 60, 0.22); box-shadow: inset 0 -2px 0 var(--red); }
+mark.m { background: rgba(52, 152, 219, 0.20); box-shadow: inset 0 -2px 0 var(--blue); }
+
+/* The verdict as the band across the panel, not only as a word. */
+.block.violated-top { border-top-color: var(--red); }
+.block.satisfied-top { border-top-color: var(--turq); }
+.block.unknown-top { border-top-color: var(--gray); }
 
 .foot {
-  grid-column: 1 / -1;
   display: flex;
   justify-content: space-between;
-  gap: 20px;
+  gap: 18px;
   flex-wrap: wrap;
-  margin-top: 40px;
-  border-top: 2px solid var(--line);
-  padding-top: 8px;
-  font-size: 11px;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  color: var(--muted);
+  margin-top: 46px;
+  padding-top: 18px;
+  font-size: 12px;
+  color: var(--gray);
 }
 
 @media (max-width: 760px) {
-  body { padding: 28px 20px 32px; }
-  h1 { font-size: 56px; letter-spacing: -2px; }
-  .big-sub, .sidebar { grid-column: 1 / -1; }
+  body { padding: 26px 18px 32px; }
+  h1 { font-size: 40px; letter-spacing: 0; }
   .field { grid-column: span 6; }
 }

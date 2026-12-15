@@ -3,6 +3,7 @@ so request time is pure predicate evaluation.
 """
 
 import pathlib
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -82,6 +83,13 @@ def check(req: CheckRequest) -> dict:
                 "indication_code": b.indication_code,
                 "valid_from": b.valid_from,
                 "valid_to": b.valid_to,
+                # The prose the spans were cut from, so a client can show the
+                # clause in its block instead of a sentence with no context.
+                # Every span in `violated` and `missing` is a literal substring
+                # of this, which is what `spans.verify` guarantees at compile
+                # time -- the page marking them up is that guarantee made
+                # visible rather than a second search.
+                "text": b.text,
                 **r,
                 "requires_cost_approval": b.requires_cost_approval
                 or bool(gen and gen.requires_cost_approval),
@@ -92,6 +100,11 @@ def check(req: CheckRequest) -> dict:
         )
     return {
         "trademark": req.trademark,
+        # The official entry, so a verdict can be read against the published
+        # source. www.spezialitaetenliste.ch 301s here, and the page takes the
+        # preparation name as a query.
+        "source": "https://sl.bag.admin.ch/sl?searchType=Preparation&searchValue="
+        + quote(req.trademark),
         # "no violation found among the conditions that were compiled", which is
         # weaker than "coverage holds". The artifact says which publication and
         # which compiler produced that claim.

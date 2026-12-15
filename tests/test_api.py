@@ -48,7 +48,9 @@ def test_the_page_and_its_assets_are_served_from_the_package(served):
     assert page.status_code == 200
     assert "text/html" in page.headers["content-type"]
     assert "Synthetic cases only" in page.text
-    for asset, token in (("/static/style.css", "--paper"), ("/static/app.js", "/check")):
+    # A token the sheet has whatever palette it carries: pinning a colour
+    # variable made a restyle fail a test about delivery.
+    for asset, token in (("/static/style.css", ":root"), ("/static/app.js", "/check")):
         r = client.get(asset)
         assert r.status_code == 200 and token in r.text, asset
 
@@ -68,3 +70,21 @@ def test_every_element_the_client_reaches_for_exists_in_the_markup():
     wanted = set(re.findall(r'\$\("([\w-]+)"\)', js))
     assert wanted <= ids, f"the client reads elements the page does not have: {wanted - ids}"
     assert "example" in ids, "the fill-in-a-case button"
+
+
+def test_a_block_carries_the_prose_its_spans_were_cut_from(served):
+    """The page marks each clause inside its block, which needs the block's own
+    text. Every span has to be a literal substring of it -- that is what
+    `spans.verify` guarantees at compile time, and the markup is that guarantee
+    made visible, so a span the text does not contain means the artifact lies."""
+    r = client.post("/check", json={"trademark": "Cabometyx",
+                                    "case": {"age_years": 61, "line_of_therapy": 2}})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["source"].startswith("https://sl.bag.admin.ch/sl?"), "the published entry"
+    assert "Cabometyx" in body["source"]
+    assert body["blocks"], "the fixture compiles at least one Cabometyx block"
+    for b in body["blocks"]:
+        assert b["text"], b["indication_code"]
+        for span in b["violated"] + b["missing"]:
+            assert span in b["text"], f"{span!r} is not in its own block"

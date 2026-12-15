@@ -97,6 +97,32 @@ $("example").addEventListener("click", () => {
   note("unknown", ex.trademark, ex.why);
 });
 
+// The clause shown inside the block it came from, with the spans marked.
+//
+// Every span is a literal substring of the block text -- `spans.verify` rejects
+// a compile where it is not -- so locating it needs no search heuristics and a
+// miss here means the artifact is lying. Spans that overlap keep the first
+// claim, since a violated clause inside a missing one is still the violation
+// the reader needs to see.
+function marked(text, violated, missing) {
+  const hits = [];
+  for (const [spans, cls] of [[violated, "v"], [missing, "m"]]) {
+    for (const s of spans) {
+      const at = text.indexOf(s);
+      if (at >= 0) hits.push({ at, end: at + s.length, cls });
+    }
+  }
+  hits.sort((a, b) => a.at - b.at || b.end - a.end);
+  let out = "", cursor = 0;
+  for (const h of hits) {
+    if (h.at < cursor) continue;                     // overlapping, already marked
+    out += esc(text.slice(cursor, h.at));
+    out += `<mark class="${h.cls}">${esc(text.slice(h.at, h.end))}</mark>`;
+    cursor = h.end;
+  }
+  return out + esc(text.slice(cursor));
+}
+
 // Same shape as a verdict block, because a refusal to answer is an answer.
 const note = (cls, label, text) => {
   $("out").innerHTML = `<div class="block"><div class="head">` +
@@ -145,12 +171,17 @@ async function send(tm, c) {
       typeof e.detail === "string" ? e.detail : JSON.stringify(e.detail));
   }
   const d = await r.json();
-  $("out").innerHTML = d.blocks.map(b => `<div class="block">
+  const source = `<p class="hint"><a href="${esc(d.source)}" target="_blank" rel="noopener">`
+    + `${esc(d.trademark)} on the Spezialitätenliste</a> — the published entry these`
+    + ` conditions were compiled from.</p>`;
+  $("out").innerHTML = (d.blocks.map(b => `<div class="block ${b.verdict}-top">
      <div class="head"><span class="verdict ${b.verdict}">${esc(b.verdict)}</span>
      <span class="meta">${esc(b.indication_code || "")} &nbsp;valid from ${esc(b.valid_from || "—")}</span></div>
      ${b.violated.length ? '<div class="lbl">Contradicted by the request</div>' + b.violated.map(s => `<div class="span v">${esc(s)}</div>`).join("") : ""}
      ${b.missing.length ? '<div class="lbl">Not stated in the request</div>' + b.missing.map(s => `<div class="span m">${esc(s)}</div>`).join("") : ""}
      ${b.requires_cost_approval ? '<div class="lbl">Requires prior cost approval (Kostengutsprache)</div>' : ""}
+     <div class="lbl">The block, with each clause marked</div>
+     <p class="prose">${marked(b.text || "", b.violated, b.missing)}</p>
    </div>`).join("") ||
-    '<div class="block">No block of this preparation carries a compiled condition.</div>';
+    '<div class="block">No block of this preparation carries a compiled condition.</div>') + source;
 }
