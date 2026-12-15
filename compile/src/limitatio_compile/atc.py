@@ -55,9 +55,14 @@ def forms(name: str) -> set[str]:
     out = {name, delatinise(name)}
     head = name.split()
     if len(head) > 1:
-        stem = _stem(head[0])
-        if len(stem) >= 7:
-            out.add(stem)
+        # Both spellings of the head. The stem rules fire on any long word
+        # ending in "i" or "um", which is right for a genitive and wrong for a
+        # trademark -- "Striverdi Respimat" indexed only "Striverd", so a
+        # request naming the brand the way a physician writes it resolved to
+        # nothing, and "Magnesium Diasporal" indexed "Magnesi".
+        for form in (head[0], _stem(head[0])):
+            if len(form) >= 7:
+                out.add(form)
     return {o for o in out if o}
 
 

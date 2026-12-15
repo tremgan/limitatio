@@ -48,7 +48,12 @@ def variants(name: str) -> list[str]:
     """The forms of a name worth looking up, longest first."""
     s = _PAREN.sub("", name or "").strip()
     s = _ROUTE.sub("", s).strip(" .,;")
-    out = [s]
+    # The raw name first, because stripping can destroy a curated entry: the
+    # route regex turned "systemische Behandlung" into "Behandlung", so the
+    # modality of that exact name could never be hit, and "orale Antidiabetika"
+    # resolved through the bare "Antidiabetika" entry instead of its own --
+    # harmless only while the two carry the same prefixes.
+    out = [(name or "").strip(), s]
     # "Methotrexat/Adalimumab" and "Prednison bzw. Prednisolon" are two names in
     # one field. Either resolving is enough to call the concept a drug.
     out += [p.strip() for p in re.split(r"\s*(?:/|\+|\bbzw\.?\b)\s*", s) if p.strip()]
@@ -88,10 +93,19 @@ class Atc:
         return out
 
     def prefixes(self, phrase: str) -> list[str]:
+        """Every branch the phrase names, not the first one found.
+
+        `codes` unions across the split variants and this short-circuited, so
+        "Steroiden/Immunsuppressiva" resolved to H02AB alone and silently
+        dropped L04A, which makes `covers` answer False where it should answer
+        True. The refusing direction, but still wrong.
+        """
+        out: list[str] = []
         for v in variants(phrase):
-            if fold(v) in self.classes:
-                return self.classes[fold(v)]
-        return []
+            for pre in self.classes.get(fold(v), []):
+                if pre not in out:
+                    out.append(pre)
+        return out
 
     def known(self, concept: str) -> bool:
         """Is this a therapy at all -- a drug, a class, or a named modality?

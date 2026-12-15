@@ -248,6 +248,15 @@ class PriorTherapy(Predicate):
         return None if any(p.outcome == "either" for p in named) else False
 
     def absence_is_certain(self, case: "Case") -> bool:
+        """Certain when the count settled it, uncertain when a name did.
+
+        The two halves differ: a count is arithmetic and exact, a name is a
+        lexical match that can miss. Before the merge a line bound was its own
+        kind and outside `LIST_CONCEPT`, so a negated one produced a definite
+        verdict; afterwards every negated count bound was permanently unknown.
+        """
+        if (self.min_count is not None or self.max_count is not None) and self._count(case) is False:
+            return True
         return case.prior_therapies == []
 
 

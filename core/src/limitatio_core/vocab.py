@@ -67,7 +67,9 @@ def _scales() -> list[tuple[str, re.Pattern, set[str]]]:
     return [(s["name"], re.compile(s["cue"], re.IGNORECASE), set(s["grades"])) for s in d["scales"]]
 
 
-@functools.lru_cache(maxsize=1)
+# Keyed by scale, so maxsize 1 evicted on every alternation and re-read the
+# file: 4,000 alternating NYHA/SCHWERE lookups cost 0.072s and zero hits.
+@functools.cache
 def grades(scale: str) -> list[str]:
     """The scale's grades, low to high. The comparison needs an order and the
     file is the only place that knows it; `match.within` used to carry a
@@ -109,13 +111,30 @@ def severity(text: str) -> str | None:
             return f"{name}:{lo}" if lo == hi else f"{name}:{lo}-{hi}"
         return name
     low = text.lower()
-    # Every word the text uses, in the order the scale ranks them, so
-    # "mittelschwerer bis schwerer" keeps both ends instead of collapsing to
-    # the first one found -- the upper bound is half the claim.
+    # Every word the text uses, ranked by the scale, so "mittelschwerer bis
+    # schwerer" keeps both ends instead of collapsing to the first one found --
+    # the upper bound is half the claim.
+    #
+    # Matched at a word boundary with a German adjective ending, never as a bare
+    # substring. "schwer" is a substring of "mittelschwer", so collecting
+    # substrings turned "mittelschwer" into the range MITTEL-SCHWER and
+    # "leichter bis mittelschwerer" into LEICHT-SCHWER, which spans the whole
+    # scale and therefore cannot be violated by any patient: a block restricted
+    # to mild-to-moderate accepted a severe one. The boundary also drops three
+    # false positives the substring test had all along -- Schluckbeschwerden,
+    # regelmässig and Leichtketten-Amyloidose each canonicalised to a grade.
     order = grades("SCHWERE")
-    found = sorted({c for w, c in _words().items() if w in low},
-                   key=lambda c: order.index(c) if c in order else 0)
-    if found:
-        lo, hi = found[0], found[-1]
-        return f"SCHWERE:{lo}" if lo == hi else f"SCHWERE:{lo}-{hi}"
-    return None
+    found = set()
+    for word, canon in _words().items():
+        if re.search(rf"\b{re.escape(word)}(?:e|es|er|en|em|ere[rnms]?)?\b", low):
+            found.add(canon)
+    if not found:
+        return None
+    unrankable = found - set(order)
+    if unrankable:
+        # A canon value the scale cannot rank has no position to compare, and
+        # sorting it to the bottom would silently widen a range downwards.
+        return None
+    ranked = sorted(found, key=order.index)
+    lo, hi = ranked[0], ranked[-1]
+    return f"SCHWERE:{lo}" if lo == hi else f"SCHWERE:{lo}-{hi}"

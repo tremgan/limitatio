@@ -38,15 +38,21 @@ def contains(recorded: list[str], concepts: list[str]) -> bool:
 def names(recorded: str, analyte: str) -> bool:
     """Does this measured row name this analyte?
 
-    Equal after folding, or more specific than it -- never less. `contains`
-    matches both directions, which is right for a therapy class and wrong for a
-    measurement: "Hb" is a substring of "HbA1c", so a haemoglobin of 8.2
-    answered a "HbA1c >= 7" clause and the case read as satisfied.
+    Equal after folding and after the same normalisation a drug name gets, so
+    "NT-pro BNP" matches "NT-proBNP" and "HbA1c (glykiert)" matches "HbA1c" --
+    and nothing else. `contains` matches both directions, which is right for a
+    therapy class and wrong for a measurement, in both directions: "Hb" is a
+    substring of "HbA1c", so a haemoglobin answered a glycated-fraction clause,
+    and "HbA1c" contains "Hb", so a glycated fraction answered a haemoglobin
+    threshold in a unit it does not share. Kreatinin/Kreatinin-Clearance,
+    LDL/LDL-Cholesterin and T4/fT4 are the same shape. A real synonym belongs
+    in a vocabulary, not in a substring test.
     """
-    from limitatio_core.atc import fold
+    from limitatio_core.atc import fold, variants
 
-    r, a = fold(recorded), fold(analyte)
-    return bool(a) and (r == a or a in r)
+    rec = {fold(v) for v in variants(recorded)} - {""}
+    ana = {fold(v) for v in variants(analyte)} - {""}
+    return bool(rec & ana)
 
 
 def as_specific(recorded: list[str], concepts: list[str]) -> bool | None:
