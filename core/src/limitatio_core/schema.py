@@ -147,6 +147,30 @@ class PriorTherapy(Predicate):
             raise ValueError("prior_therapy count bounds cross, so nothing can satisfy it")
         return self
 
+    # Tried and reverted 2026-12-15: also refusing a count-only therapy whose
+    # span carries a negation cue. A refusal answered with a count names nothing
+    # for `compiler.negate` to scope over, so the flag stays false and the
+    # exclusion compiles into the requirement it forbids -- two silent approvals
+    # on the case set, and the merge is what made it reachable. Both repairs
+    # measured worse than the disease:
+    #
+    #   dropped in the chain   silent approvals 3 -> 4, det recall 77.1 -> 73.6.
+    #     The orphaned clause had been failing for the wrong reason and
+    #     accidentally refusing; removing it let the block read satisfied.
+    #   refused in validation  Pydantic AI hands the error back and retries, and
+    #     the 70B could not name the therapy in two attempts. All four calls
+    #     that exhausted their retries were exclusions -- "Keine vorherige
+    #     systemische Behandlung", "Ohne Therapie mit Checkpoint-Inhibitoren",
+    #     "Es hat keine vorangehende Behandlung mit PARP-Inhibitoren" -- so the
+    #     constraint deleted the clauses it existed to protect. det f1 57.3
+    #     against 67.1 for the same prompts without it.
+    #
+    # The rule is right and the enforcement point is wrong: the constraint
+    # reaches the model only as English in a retry message, because a
+    # model_validator is absent from model_json_schema and therefore from the
+    # grammar. Until a clause can be *shaped* so that a negated therapy must
+    # carry a name, refusing it only trades a wrong answer for no answer.
+
     def _count(self, case: "Case") -> Verdict:
         """How many treatments came before, against this condition's bounds.
 
