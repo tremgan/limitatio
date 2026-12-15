@@ -125,7 +125,7 @@ function marked(text, conditions) {
   for (const h of hits) {
     if (h.at < cursor) continue;                     // overlapping, already marked
     out += esc(text.slice(cursor, h.at));
-    out += `<mark class="k-${esc(h.kind)} ${esc(h.verdict)}" title="${esc(h.kind)}: `
+    out += `<mark class="k-${esc(h.kind)} is-${esc(h.verdict)}" title="${esc(h.kind)}: `
          + `${esc(h.verdict)}">${esc(text.slice(h.at, h.end))}</mark>`;
     cursor = h.end;
   }
@@ -226,7 +226,7 @@ async function send(tm, c) {
       + b.conditions.map(c => `<div class="cond k-${esc(c.kind)}">
           <span class="cond-kind">${esc(kindLabel(c.kind))}${c.negated ? " · excluded" : ""}</span>
           <span class="cond-span">${esc(c.span)}</span>
-          <span class="cond-verdict">${esc(c.verdict)}</span>
+          <span class="cond-verdict is-${esc(c.verdict)}">${esc(c.verdict)}</span>
         </div>`).join("")
       + '<div class="lbl">The block, with every condition marked in place</div>'
       + `<p class="prose">${marked(b.text || "", b.conditions)}</p>`;
