@@ -125,6 +125,49 @@ def _flatten(conds: list) -> list:
     return out
 
 
+# What the vocabulary filters removed, by filter. A span rejection is counted
+# in `build.compile_all`'s stats and gates CI; these were not counted anywhere,
+# so tightening a value space looked free. Module-level for the same reason
+# `llm.TRUNCATED` is: the filters sit inside a chain with no return channel.
+DROPPED: dict[str, int] = {}
+
+
+def drops() -> dict[str, int]:
+    return dict(DROPPED)
+
+
+def reset_drops() -> None:
+    DROPPED.clear()
+
+
+def _dropped(by: str, n: int = 1) -> None:
+    if n:
+        DROPPED[by] = DROPPED.get(by, 0) + n
+
+
+def _into_groups(fn, conds: list) -> list:
+    """Apply a filter inside a group as well as beside it.
+
+    `negate` walks into `of` and the value-space filters did not, so a junk
+    `severity` or a non-therapy `prior_therapy` that the structure parser put
+    in an `AnyOf` escaped the vocabulary entirely. A group left empty by the
+    filter is dropped with it.
+    """
+    out = []
+    for c in conds:
+        if (members := getattr(c, "of", None)) is None:
+            out.append(c)
+            continue
+        kept = fn(members)
+        if not kept:
+            continue
+        # A copy, because a filter that used to only select now rewrites the
+        # caller's models, and a group of one is `AllOf` with extra steps --
+        # `dedupe`'s unwrapping has already run by the time a filter empties it.
+        out.append(kept[0] if len(kept) == 1 else c.model_copy(update={"of": kept}))
+    return out
+
+
 def graded(conds: list) -> list:
     """Drop a `severity` whose level names no grade the published scales know.
 
@@ -144,8 +187,14 @@ def graded(conds: list) -> list:
     """
     from limitatio_core.vocab import severity as canon
 
-    return [c for c in conds
-            if getattr(c, "kind", None) != "severity" or canon(getattr(c, "level", "") or "")]
+    def keep(items: list) -> list:
+        inner = _into_groups(keep, items)
+        out = [c for c in inner
+               if getattr(c, "kind", None) != "severity" or canon(getattr(c, "level", "") or "")]
+        _dropped("graded", len(inner) - len(out))
+        return out
+
+    return keep(conds)
 
 
 def dedupe(conds: list) -> list:
@@ -162,5 +211,90 @@ def dedupe(conds: list) -> list:
         if key in seen:
             continue
         seen.add(key)
+        out.append(c)
+    return out
+
+
+def named_therapy(conds: list) -> list:
+    """Drop a `prior_therapy` whose named concepts are not therapies.
+
+    The counterpart of `graded`, for the kind with the widest open value space.
+    `any_of` is free text, so any sentence about treatment history fits it, and
+    over three runs it produced 108 predictions that touched no annotated
+    condition against 15 annotated: outcome fragments (`unzulänglich`, `nicht
+    vertragen wurde`), response definitions (`full responders`), the enum's own
+    values (`failed`, `intolerant`), and the organs out of Soliris's transplant
+    exclusion (`Knochenmark`, `Leber`, `Lunge`, `Herz`). None of them is a drug
+    and none of them was a linking failure: the field accepted them because
+    nothing said it could not.
+
+    Two asymmetries, both deliberate. A negated condition is never dropped,
+    because losing an exclusion is a silent approval while keeping an
+    unresolvable one costs an `unknown` -- the same trade `_certainly_absent`
+    makes at evaluation time. And a count bound survives on its own, because
+    "mindestens zwei Therapien" names no drug and still states a requirement.
+
+    Without a vocabulary this does nothing rather than dropping everything: the
+    guard is only as good as the index behind it, and an absent index would
+    otherwise delete every therapy in the corpus.
+    """
+    from limitatio_core.atc import default as atc
+
+    v = atc()
+    if v is None:
+        return conds
+    out = []
+    for c in _into_groups(lambda items: named_therapy(items), conds):
+        names = getattr(c, "any_of", None) if getattr(c, "kind", None) == "prior_therapy" else None
+        if not names or c.negated:
+            out.append(c)
+            continue
+        kept = [x for x in names if v.known(x)]
+        if kept:
+            if len(kept) != len(names):
+                _dropped("named_therapy_narrowed")
+                c = c.model_copy(update={"any_of": kept})
+            out.append(c)
+        elif c.min_count is not None or c.max_count is not None:
+            # The names were not therapies, but the count still is a claim.
+            _dropped("named_therapy_narrowed")
+            out.append(c.model_copy(update={"any_of": []}))
+        else:
+            _dropped("named_therapy")
+    return out
+
+
+def one_prescriber(conds: list) -> list:
+    """Collapse the specialty clauses into the disjunction the prose states.
+
+    `Case.prescriber_specialty` holds one title, so two ANDed specialty clauses
+    cannot both hold and the block refuses every request -- which looks exactly
+    like a strict block. Evenity and Tymlos were the measured pair, and their
+    prose is a list: "einem Facharzt für Endokrinologie oder - einem Facharzt
+    für Rheumatologie oder -". The bullets put each title in its own segment, so
+    the splitter produced one clause each and the chain conjoined them.
+
+    `any_of` is already the disjunction, so the titles belong in one clause.
+    Only clauses that name a title are merged: an institution restriction is a
+    second, genuinely conjunctive requirement -- Soliris asks for a specialist
+    *and* a university centre -- and keeps its own clause.
+    """
+    spec = [c for c in conds
+            if getattr(c, "kind", None) == "prescriber_specialty"
+            and not c.negated and c.any_of]
+    if len(spec) < 2:
+        return conds
+    titles: list[str] = []
+    for c in spec:
+        titles += [t for t in c.any_of if t not in titles]
+    merged = spec[0].model_copy(update={"any_of": titles})
+    _dropped("one_prescriber", len(spec) - 1)
+    out, done = [], False
+    for c in conds:
+        if c in spec:
+            if not done:
+                out.append(merged)
+                done = True
+            continue
         out.append(c)
     return out

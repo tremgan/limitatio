@@ -100,11 +100,12 @@
     "text": "In der Erstlinientherapie des follikulären Non-Hodgkin-Lymphom in Kombination mit Rituximab für maximal 6 Zyklen. Bei Patienten mit Progression des Follikulären Non-Hodgkin-Lymphom während oder innerhalb von 6 Monaten nach Behandlung mit Rituximab oder einer Rituximab-enthaltenden Therapie.",
     "conditions": [
       {
-        "kind": "line_of_therapy",
         "span": "Erstlinientherapie",
-        "min_line": 1,
-        "max_line": 1,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 0,
+        "max_count": 0
       },
       {
         "kind": "diagnosis",
@@ -206,11 +207,11 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "mindestens eine vorhergehende Therapie erhielten",
-        "min_line": 2,
-        "max_line": null,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 1
       }
     ],
     "segments": [
@@ -296,11 +297,11 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "ab der ersten Linie",
-        "min_line": 1,
-        "max_line": null,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 0
       },
       {
         "kind": "age",
@@ -409,11 +410,12 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "bisher unbehandelten Patienten",
-        "min_line": 1,
-        "max_line": 1,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 0,
+        "max_count": 0
       }
     ],
     "segments": [
@@ -518,11 +520,12 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "Erstlinientherapie",
-        "min_line": 1,
-        "max_line": 1,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 0,
+        "max_count": 0
       },
       {
         "kind": "diagnosis",
@@ -660,11 +663,12 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "als Zweitlinientherapie",
-        "min_line": 2,
-        "max_line": 2,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 1,
+        "max_count": 1
       }
     ],
     "segments": [
@@ -929,11 +933,12 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "nicht-vorbehandeltem",
-        "min_line": 1,
-        "max_line": 1,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 0,
+        "max_count": 0
       },
       {
         "kind": "prior_therapy",
@@ -1087,11 +1092,11 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "mindestens eine vorangegangene Therapie erhalten haben",
-        "min_line": 2,
-        "max_line": null,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 1
       }
     ],
     "segments": [
@@ -1162,11 +1167,11 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "mindestens eine vorangegangene Therapie erhalten haben",
-        "min_line": 2,
-        "max_line": null,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 1
       }
     ],
     "segments": [
@@ -1428,11 +1433,11 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "mindestens eine vorangegangene Therapie erhalten haben",
-        "min_line": 2,
-        "max_line": null,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 1
       }
     ],
     "segments": [
@@ -1520,11 +1525,12 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "Erstlinienbehandlung",
-        "min_line": 1,
-        "max_line": 1,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 0,
+        "max_count": 0
       },
       {
         "kind": "diagnosis",
@@ -1877,11 +1883,11 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "mindestens zwei Therapien",
-        "min_line": 3,
-        "max_line": null,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 2
       }
     ],
     "segments": [
@@ -2561,11 +2567,12 @@
         "negated": false
       },
       {
-        "kind": "line_of_therapy",
         "span": "als Erstlinientherapie",
-        "min_line": 1,
-        "max_line": 1,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 0,
+        "max_count": 0
       }
     ],
     "segments": [
@@ -2777,11 +2784,12 @@
     "text": "Nur zur second-line Behandlung durch einen in der Therapie der Chorea Huntington erfahrenen Neurologen.",
     "conditions": [
       {
-        "kind": "line_of_therapy",
         "span": "second-line",
-        "min_line": 2,
-        "max_line": 2,
-        "negated": false
+        "negated": false,
+        "kind": "prior_therapy",
+        "any_of": [],
+        "min_count": 1,
+        "max_count": 1
       },
       {
         "kind": "prescriber_specialty",

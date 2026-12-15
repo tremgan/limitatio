@@ -42,8 +42,17 @@ def fields_agree(p: dict, g: dict) -> bool:
     k = p["kind"]
     if k == "age":
         return p.get("min_years") == g.get("min_years") and p.get("max_years") == g.get("max_years")
-    if k == "line_of_therapy":
-        return p.get("min_line") == g.get("min_line") and p.get("max_line") == g.get("max_line")
+    if k == "prior_therapy":
+        # The count is part of the claim: "mindestens zwei Therapien" and "nach
+        # einer vorangegangenen Therapie" name the same drugs and different
+        # bounds. Names agree loosely, bounds exactly.
+        if p.get("min_count") != g.get("min_count") or p.get("max_count") != g.get("max_count"):
+            return False
+        pa = {_key(x) for x in p.get("any_of") or []}
+        ga = {_key(x) for x in g.get("any_of") or []}
+        if not pa and not ga:
+            return True  # a count-only condition, and the bounds already agree
+        return bool(pa & ga) or any(x in y or y in x for x in pa for y in ga)
     if k == "dose_ceiling":
         # compare the rate, so "600 mg alle zwei Wochen" and "300 mg wöchentlich"
         # agree and a unit disagreement over the same rate is not a miss

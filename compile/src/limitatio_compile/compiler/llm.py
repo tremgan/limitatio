@@ -28,12 +28,21 @@ from functools import reduce
 from operator import or_
 from typing import Annotated, Literal, get_args
 
-from limitatio_core.schema import AllOf, AnyCondition, AnyOf, Diagnosis, Limitatio
+from limitatio_core.schema import AllOf, AnyOf, AnyPredicate, Diagnosis, Limitatio
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_model
 from pydantic_core import PydanticUndefined
 
 from .. import segment, structure
-from . import baseline, dedupe, graded, negate, remote, split_partners
+from . import (
+    baseline,
+    dedupe,
+    graded,
+    named_therapy,
+    negate,
+    one_prescriber,
+    remote,
+    split_partners,
+)
 
 RUNS = pathlib.Path(os.environ.get("LIMITATIO_EXPERIMENTS", "experiments.toml"))
 
@@ -132,7 +141,7 @@ def _union(keep) -> type:
     pass, where an instruction not to emit it is one more obligation competing
     with the span.
     """
-    ms = [m for m in get_args(AnyCondition)
+    ms = [m for m in get_args(AnyPredicate)
           if keep(get_args(m.model_fields["kind"].annotation)[0])]
     u = reduce(or_, ms)
     return Annotated[u, Field(discriminator="kind")] if len(ms) > 1 else u
@@ -174,7 +183,7 @@ def _pointing(model: type[BaseModel]) -> type[BaseModel]:
 
 
 PointedLeaf = Annotated[
-    reduce(or_, (_pointing(m) for m in get_args(AnyCondition))), Field(discriminator="kind")
+    reduce(or_, (_pointing(m) for m in get_args(AnyPredicate))), Field(discriminator="kind")
 ]
 
 
@@ -194,7 +203,7 @@ class DxExtracted(BaseModel):
 
 SCHEMA = Pointed.model_json_schema() if POINT else Extracted.model_json_schema()
 DX_SCHEMA = DxExtracted.model_json_schema()
-LEAF = TypeAdapter(Annotated[AnyCondition, Field(discriminator="kind")])
+LEAF = TypeAdapter(Annotated[AnyPredicate, Field(discriminator="kind")])
 
 
 def number(seg: str) -> str:
@@ -209,8 +218,11 @@ The condition kinds, and the only thing each may mean:
 - diagnosis: the disease the drug is reimbursed for.
 - age: "Erwachsenen" is min_years 18; "Kindern ab N Jahren" is min_years N.
 - severity: a stated disease stage or grade.
-- line_of_therapy: "Erstlinien..." is min_line 1 and max_line 1; "ab zweiter \
-Therapielinie" or "2L+" is min_line 2 with no max.
+- prior_therapy: what came before, as names, a count, or both. "Erstlinien..." \
+and "bisher unbehandelt" are min_count 0 and max_count 0, nothing came before; \
+"ab zweiter Therapielinie", "2L+" and "mindestens eine vorangegangene Therapie" \
+are min_count 1 with no max; "mindestens zwei Therapien" is min_count 2. A \
+clause that names the drugs as well puts them in any_of and keeps the count.
 - prior_therapy: a treatment required before this one. outcome "failed" for \
 Versagen or Progression, "intolerant" for Unverträglichkeit, "either" if unsaid.
 - combination_partner: a drug this one must be given with.
@@ -253,7 +265,7 @@ Die maximale Dosierung von CABOMETYX beträgt 40 mg täglich.
 Example output:
 {"conditions": [
 {"kind": "combination_partner", "span": "In Kombination mit Nivolumab", "partner": "Nivolumab"},
-{"kind": "line_of_therapy", "span": "Erstlinienbehandlung", "min_line": 1, "max_line": 1},
+{"kind": "prior_therapy", "span": "Erstlinienbehandlung", "min_count": 0, "max_count": 0},
 {"kind": "age", "span": "Erwachsenen", "min_years": 18},
 {"kind": "risk_profile", "span": "intermediärem/ungünstigem Risikoprofil", "any_of": ["intermediär", "ungünstig"]},
 {"kind": "dose_ceiling", "span": "maximale Dosierung von CABOMETYX beträgt 40 mg täglich", "mg": 40, "per": "day", "per_n": 1}
@@ -303,7 +315,7 @@ Example input:
 Example output:
 {"conditions": [
 {"kind": "combination_partner", "start": 0, "end": 3, "partner": "Nivolumab"},
-{"kind": "line_of_therapy", "start": 6, "end": 6, "min_line": 1, "max_line": 1},
+{"kind": "prior_therapy", "start": 6, "end": 6, "min_count": 0, "max_count": 0},
 {"kind": "age", "start": 8, "end": 8, "min_years": 18}
 ]}
 
@@ -367,6 +379,7 @@ def _record(entry: dict) -> None:
 #: quality signal, not a detail, so it is counted and reported rather than
 #: absorbed silently by the salvage below.
 TRUNCATED = 0
+REJECTED = 0
 
 
 def _objects(raw: str) -> list[dict]:
@@ -403,12 +416,21 @@ def _conditions(raw: str, words: list[str] | None = None, model: type | None = N
     a block whose conditions did not fit the output budget. The conditions
     before the cut are well-formed and are kept.
     """
-    global TRUNCATED
+    global TRUNCATED, REJECTED
     try:
-        return _validate(json.loads(raw), words, model)
-    except (ValidationError, json.JSONDecodeError):
-        pass
-    TRUNCATED += 1
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        # The answer stops mid-object, which is the output budget.
+        TRUNCATED += 1
+    else:
+        try:
+            return _validate(payload, words, model)
+        except ValidationError:
+            # A complete answer the contract refuses. Counted apart from
+            # truncation, because tightening a field used to show up as a
+            # truncation and the two call for opposite fixes: a bigger budget
+            # against a narrower grammar.
+            REJECTED += 1
     out = []
     for obj in _objects(raw):
         try:
@@ -474,7 +496,9 @@ def _dx(segs: list[str]) -> list:
 
 
 def _flat(answers: list[list], extra: list | None = None):
-    out = graded(dedupe(negate(split_partners((extra or []) + [c for a in answers for c in a]))))
+    out = one_prescriber(
+        named_therapy(graded(dedupe(negate(split_partners((extra or []) + [c for a in answers for c in a])))))
+    )
     return AllOf(of=out) if out else None
 
 
@@ -524,7 +548,7 @@ def _entry(segs: list[str]):
         else:
             out += found
 
-    out = graded(dedupe(negate(split_partners(out))))
+    out = one_prescriber(named_therapy(graded(dedupe(negate(split_partners(out))))))
     return AllOf(of=out) if out else None
 
 

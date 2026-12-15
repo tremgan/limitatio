@@ -34,5 +34,60 @@
    "note": "Singular form, same codes."},
 
   {"phrase": "Checkpoint-Inhibitor", "prefixes": ["L01FF", "L01FX04", "L01FY"],
-   "reviewed": false, "note": "Singular form, same codes."}
+   "reviewed": false, "note": "Singular form, same codes."},
+
+  {"phrase": "Taxane", "prefixes": ["L01CD"], "reviewed": false, "note": "Plural form."},
+
+  {"phrase": "Anthrazykline", "prefixes": ["L01DB"], "reviewed": false, "note": "Plural form."},
+
+  {"phrase": "Statin", "prefixes": ["C10AA", "C10BA", "C10BX"], "reviewed": false,
+   "note": "Singular form."},
+
+  {"phrase": "PARP-Inhibitor", "prefixes": ["L01XK"], "reviewed": false,
+   "note": "Singular form."},
+
+  {"phrase": "Proteasom-Inhibitoren", "prefixes": ["L01XG"], "reviewed": false,
+   "note": "Plural form."},
+
+  {"phrase": "Glukokortikoide", "prefixes": ["H02AB"], "reviewed": false,
+   "note": "Systemic glucocorticoids. Topical and inhaled forms sit elsewhere (D07, R03BA) and a Limitatio asking for prior systemic steroids does not mean those, so the branch stays narrow. Corpus: 3 as a prior therapy."},
+
+  {"phrase": "Glukokortikoiden", "prefixes": ["H02AB"], "reviewed": false,
+   "note": "Dative plural, which is the form the texts use."},
+
+  {"phrase": "Kortikosteroide", "prefixes": ["H02AB"], "reviewed": false,
+   "note": "Same class."},
+
+  {"phrase": "Steroiden", "prefixes": ["H02AB"], "reviewed": false,
+   "note": "Dative plural. Read as systemic corticosteroids, which is what these texts mean by it."},
+
+  {"phrase": "LHRH-Agonist", "prefixes": ["L02AE"], "reviewed": false,
+   "note": "Leuprorelin, goserelin, triptorelin. The SL writes LHRH where the ATC says gonadotropin releasing hormone analogue."},
+
+  {"phrase": "LHRH-Agonisten", "prefixes": ["L02AE"], "reviewed": false,
+   "note": "Plural form."},
+
+  {"phrase": "Antidiabetika", "prefixes": ["A10B"], "reviewed": false,
+   "note": "Blood glucose lowering drugs excluding insulin, which is A10A. The texts say orale Antidiabetika, and A10B is the oral branch."},
+
+  {"phrase": "orale Antidiabetika", "prefixes": ["A10B"], "reviewed": false,
+   "note": "Same class."},
+
+  {"phrase": "Immunsuppressiva", "prefixes": ["L04A"], "reviewed": false,
+   "note": "Corpus: 3, all as a prior therapy in an oncological context."},
+
+  {"phrase": "Fluoropyrimidin", "prefixes": ["L01BC"], "reviewed": false,
+   "note": "5-Fluorouracil L01BC02, Capecitabin L01BC06, Tegafur L01BC53. The guard was deleting Opdivo's annotated \"nach vorangegangener Fluoropyrimidin-basierter Therapie\" because the class was missing, which removes a hard entry condition from the predicate."},
+
+  {"phrase": "Fluoropyrimidine", "prefixes": ["L01BC"], "reviewed": false,
+   "note": "Plural form."},
+
+  {"phrase": "zielgerichtete Therapie gegen VEGF",
+   "prefixes": ["L01EK", "L01FG", "L01EX01", "L01EX02", "L01EX03", "L01EX07"],
+   "reviewed": false,
+   "note": "VEGFR tyrosine kinase inhibitors are L01EK, the VEGF/VEGFR monoclonals L01FG. Sunitinib, axitinib, pazopanib and cabozantinib sit in L01EX as multi-kinase inhibitors, so they are listed individually rather than by branch. This is the phrase open-questions.md names as the concept-linking example: 'Sunitinib' and this share no characters, so only the codes connect them."},
+
+  {"phrase": "zielgerichteter Therapie gegen VEGF",
+   "prefixes": ["L01EK", "L01FG", "L01EX01", "L01EX02", "L01EX03", "L01EX07"],
+   "reviewed": false, "note": "Dative, the form the Cabometyx block uses."}
 ]

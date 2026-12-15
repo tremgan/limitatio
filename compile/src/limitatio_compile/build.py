@@ -9,9 +9,11 @@ import argparse
 import pathlib
 import statistics
 
+from limitatio_core.evaluate import contradictions
 from limitatio_core.paths import artifact_path
 from limitatio_core.schema import Limitatio
 
+from . import compiler as compiler_guards
 from . import lake, pull, segment, spans
 from .compiler import baseline, llm
 
@@ -75,6 +77,11 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
         )
 
     withent = [x for x in kept if x.entry and x.entry.of]
+    unsat = [
+        {"trademark": x.trademark, "indication_code": x.indication_code, "why": why}
+        for x in withent
+        if (why := contradictions(x.entry))
+    ]
     cov = cov or [0.0]
     stats = {
         "blocks_in": len(blocks),
@@ -82,6 +89,16 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
         "distinct_texts": len(by_text),
         "rejected": len(rejected),
         "rejected_detail": rejected[:20],
+        # What the vocabulary filters removed, beside what the span check
+        # rejected. A tightened value space used to leave no trace here at all,
+        # so it read as free: the span rejection was the only visible cost of a
+        # compile dropping something.
+        "guard_drops": compiler_guards.drops(),
+        # Predicates no patient can satisfy. A block that refuses every request
+        # looks exactly like a strict one, so this was invisible until someone
+        # queried the artifact by hand.
+        "unsatisfiable": len(unsat),
+        "unsatisfiable_detail": unsat[:20],
         "with_condition": len(withent),
         "coverage_mean": round(statistics.mean(cov), 4),
         "coverage_median": round(statistics.median(cov), 4),

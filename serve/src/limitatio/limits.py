@@ -38,9 +38,17 @@ class BodyLimit:
         done = False
 
         async def replay() -> Message:
+            """Hand the buffered body over once, then get out of the way.
+
+            Answering a second call with a fabricated `http.disconnect` looked
+            harmless and was not: a response that listens for the client
+            hanging up -- `FileResponse`, so every static asset -- read it as
+            the client gone and cancelled itself mid-send, 200 with an empty
+            body. The real receive blocks until the client actually leaves.
+            """
             nonlocal done
             if done:
-                return {"type": "http.disconnect"}
+                return await receive()
             done = True
             return {"type": "http.request", "body": body, "more_body": False}
 

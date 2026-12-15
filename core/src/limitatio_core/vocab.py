@@ -67,6 +67,27 @@ def _scales() -> list[tuple[str, re.Pattern, set[str]]]:
     return [(s["name"], re.compile(s["cue"], re.IGNORECASE), set(s["grades"])) for s in d["scales"]]
 
 
+# Keyed by scale, so maxsize 1 evicted on every alternation and re-read the
+# file: 4,000 alternating NYHA/SCHWERE lookups cost 0.072s and zero hits.
+@functools.cache
+def grades(scale: str) -> list[str]:
+    """The scale's grades, low to high. The comparison needs an order and the
+    file is the only place that knows it; `match.within` used to carry a
+    hardcoded list that had no word grades in it at all, so "mittelschwer bis
+    schwer" against a case recording "schwer" fell through to string equality
+    and came back violated."""
+    f = _dir() / "severity.json"
+    if not f.exists():
+        return []
+    d = json.loads(f.read_text())
+    if scale == "SCHWERE":
+        return list(d.get("words_order") or [])
+    for s in d["scales"]:
+        if s["name"] == scale:
+            return [g.upper() for g in s["grades"]]
+    return []
+
+
 @functools.lru_cache(maxsize=1)
 def _words() -> dict[str, str]:
     f = _dir() / "severity.json"
@@ -81,16 +102,39 @@ def severity(text: str) -> str | None:
     """
     if not text:
         return None
-    for name, cue, grades in _scales():
+    for name, cue, scale_grades in _scales():
         if not cue.search(text):
             continue
-        found = [g for g in re.findall(r"\b([IVX]+|[0-5]|[ABC])\b", text) if g.upper() in grades]
+        found = [g for g in re.findall(r"\b([IVX]+|[0-5]|[ABC])\b", text) if g.upper() in scale_grades]
         if found:
             lo, hi = found[0].upper(), found[-1].upper()
             return f"{name}:{lo}" if lo == hi else f"{name}:{lo}-{hi}"
         return name
     low = text.lower()
+    # Every word the text uses, ranked by the scale, so "mittelschwerer bis
+    # schwerer" keeps both ends instead of collapsing to the first one found --
+    # the upper bound is half the claim.
+    #
+    # Matched at a word boundary with a German adjective ending, never as a bare
+    # substring. "schwer" is a substring of "mittelschwer", so collecting
+    # substrings turned "mittelschwer" into the range MITTEL-SCHWER and
+    # "leichter bis mittelschwerer" into LEICHT-SCHWER, which spans the whole
+    # scale and therefore cannot be violated by any patient: a block restricted
+    # to mild-to-moderate accepted a severe one. The boundary also drops three
+    # false positives the substring test had all along -- Schluckbeschwerden,
+    # regelmässig and Leichtketten-Amyloidose each canonicalised to a grade.
+    order = grades("SCHWERE")
+    found = set()
     for word, canon in _words().items():
-        if word in low:
-            return f"SCHWERE:{canon}"
-    return None
+        if re.search(rf"\b{re.escape(word)}(?:e|es|er|en|em|ere[rnms]?)?\b", low):
+            found.add(canon)
+    if not found:
+        return None
+    unrankable = found - set(order)
+    if unrankable:
+        # A canon value the scale cannot rank has no position to compare, and
+        # sorting it to the bottom would silently widen a range downwards.
+        return None
+    ranked = sorted(found, key=order.index)
+    lo, hi = ranked[0], ranked[-1]
+    return f"SCHWERE:{lo}" if lo == hi else f"SCHWERE:{lo}-{hi}"

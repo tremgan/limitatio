@@ -2,19 +2,24 @@
 so request time is pure predicate evaluation.
 """
 
+import pathlib
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from limitatio_core.evaluate import report
 from limitatio_core.schema import Case
 from pydantic import BaseModel
 
 from . import store
 from .limits import BodyLimit
-from .page import PAGE
+
+STATIC = pathlib.Path(__file__).parent / "static"
 
 app = FastAPI(title="limitatio", description=__doc__)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 # The artifact is derived from an open federal source and the deployment serves
 # synthetic cases only, so there is nothing here to protect with an origin.
 app.add_middleware(
@@ -139,14 +144,23 @@ def preparations(q: str = "", limit: int = 50) -> dict:
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def index() -> str:
-    return PAGE
+    """Read per request rather than at import: the page is a few kilobytes and
+    the alternative is a stale copy in a process that restarts on deploy anyway."""
+    return (STATIC / "index.html").read_text(encoding="utf-8")
 
 
 @app.get("/healthz")
 def healthz() -> dict:
     s = store.by_trademark()
+    dropped = store.dropped()
     return {
         "artifact": store.latest_artifact().name,
         "trademarks": len(s),
         "blocks": sum(len(v) for v in s.values()),
+        # Records the artifact carries that this build cannot read, which means
+        # the compiled artifact predates the contract. Visible rather than
+        # merely survivable: a dropped block answers as though the drug carried
+        # no Limitatio at all.
+        "unreadable": len(dropped),
+        "unreadable_sample": sorted(set(dropped))[:5],
     }

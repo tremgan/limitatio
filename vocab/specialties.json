@@ -195,10 +195,16 @@
   "canonical": "Kinder- und Jugendmedizin",
   "variants": [
    "Jugendmedizin",
-   "Kinder-"
+   "Kinder-",
+   "Pädiater",
+   "Pädiatern",
+   "Pädiatrie",
+   "Pädiatrisch",
+   "Pädiatrische"
   ],
   "corpus_in_context": 39,
-  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel"
+  "source": "SIWF Weiterbildungsordnung, Anhang: Eidgenössische Facharzttitel",
+  "note": "Pädiatrie is what the SL writes and Kinder- und Jugendmedizin is the federal title. Without the variants Ultomiris's two paediatric clauses resolved to nothing and stayed as raw captures, which no single case value could satisfy."
  },
  {
   "canonical": "Kinder- und Jugendpsychiatrie und -psychotherapie",

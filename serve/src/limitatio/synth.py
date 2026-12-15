@@ -8,14 +8,13 @@ written by a human from the prose, which live in eval/cases/.
 
 from typing import Any
 
-from limitatio_core.schema import Case, Node, PriorTherapyRecord, conditions
+from limitatio_core.schema import Case, Node, PriorTherapyRecord, predicates
 
 # condition kind -> the Case field it reads
 FIELD = {
     "diagnosis": "diagnosis",
     "age": "age_years",
     "severity": "severity",
-    "line_of_therapy": "line_of_therapy",
     "prior_therapy": "prior_therapies",
     "combination_partner": "combination_partners",
     "prescriber_specialty": "prescriber_specialty",
@@ -34,17 +33,31 @@ def _satisfy(cond: Any, data: dict) -> None:
         data["age_years"] = lo if lo is not None else (hi if hi is not None else 40.0)
     elif k == "severity":
         data["severity"] = cond.level
-    elif k == "line_of_therapy":
-        data["line_of_therapy"] = cond.min_line or cond.max_line or 1
     elif k == "prior_therapy":
-        out = "either" if cond.outcome == "either" else cond.outcome
-        data.setdefault("prior_therapies", []).append(
-            PriorTherapyRecord(name=cond.any_of[0], outcome=out)
-        )
+        # The count half reads the line, which is the count plus one.
+        if cond.min_count is not None or cond.max_count is not None:
+            # Inside the intersection of every bound seen so far, not this
+            # condition's own value: each condition used to overwrite the last,
+            # so two compatible bounds produced a case satisfying only the
+            # second and the property test asserted a True it did not get.
+            lo = (cond.min_count or 0) + 1
+            hi = cond.max_count + 1 if cond.max_count is not None else None
+            val = max(lo, data.get("line_of_therapy") or lo)
+            data["line_of_therapy"] = min(val, hi) if hi is not None else val
+        if cond.any_of:
+            out = "either" if cond.outcome == "either" else cond.outcome
+            data.setdefault("prior_therapies", []).append(
+                PriorTherapyRecord(name=cond.any_of[0], outcome=out)
+            )
     elif k == "combination_partner":
         data.setdefault("combination_partners", []).append(cond.partner)
     elif k == "prescriber_specialty":
-        data["prescriber_specialty"] = cond.any_of[0]
+        # Both halves, because both are now evaluated and a clause naming an
+        # institution is not satisfied by a specialty alone.
+        if cond.any_of:
+            data["prescriber_specialty"] = cond.any_of[0]
+        if cond.institution:
+            data["institution"] = cond.institution
     elif k == "risk_profile":
         data["risk_profile"] = cond.any_of[0]
     elif k == "dose_ceiling":
@@ -67,13 +80,6 @@ def _violate(cond: Any, data: dict) -> bool:
             data["age_years"] = cond.max_years + 1
         else:
             return False
-    elif k == "line_of_therapy":
-        if cond.min_line is not None and cond.min_line > 1:
-            data["line_of_therapy"] = cond.min_line - 1
-        elif cond.max_line is not None:
-            data["line_of_therapy"] = cond.max_line + 1
-        else:
-            return False
     elif k == "dose_ceiling":
         data["planned_dose_mg"] = cond.mg + 1
         data["planned_dose_per"] = cond.per
@@ -83,27 +89,62 @@ def _violate(cond: Any, data: dict) -> bool:
                    ">=": cond.value - 1, "==": cond.value + 1}[cond.op]
         data.setdefault("lab_values", {})[cond.analyte] = outside
     elif k == "prior_therapy":
-        data["prior_therapies"] = [PriorTherapyRecord(name="zzz-unrelated")]
+        if cond.max_count is not None:
+            data["line_of_therapy"] = cond.max_count + 2
+        elif cond.min_count:
+            data["line_of_therapy"] = cond.min_count
+        elif cond.any_of:
+            data["prior_therapies"] = [PriorTherapyRecord(name="zzz-unrelated")]
+        else:
+            # min_count 0 with no names: nothing can be fewer than none.
+            return False
     elif k in ("diagnosis", "combination_partner"):
         data[FIELD[k]] = ["zzz-unrelated"]
-    elif k in ("severity", "prescriber_specialty", "risk_profile"):
+    elif k == "prescriber_specialty":
+        data[FIELD[k]] = "zzz-unrelated"
+        if cond.institution:
+            data["institution"] = "zzz-unrelated"
+    elif k in ("severity", "risk_profile"):
         data[FIELD[k]] = "zzz-unrelated"
     else:
         return False
     return True
 
 
-SCALAR = {"age", "severity", "line_of_therapy", "prescriber_specialty", "risk_profile",
+SCALAR = {"age", "severity", "prescriber_specialty", "risk_profile",
           "dose_ceiling"}  # lab_value is keyed by analyte, so two never collide
+# `prior_therapy` is deliberately not scalar: two of them naming different drugs
+# are an ordinary conjunction. Only their count bounds can contradict, which is
+# what `_counts_agree` checks -- "Erstlinientherapie" and "2L+" in one block
+# (Symmetrel, PK Merz, Kisqali) is a real predicate the corpus contains.
+
+
+def _counts_agree(node: Node) -> bool:
+    """Do every prior-therapy count bound in this predicate share one value?"""
+    lo, hi = 0, 10**6
+    for c in predicates(node):
+        if c.kind != "prior_therapy" or c.negated:
+            continue
+        if c.min_count is not None:
+            lo = max(lo, c.min_count)
+        if c.max_count is not None:
+            hi = min(hi, c.max_count)
+    return lo <= hi
 
 
 def satisfiable(node: Node) -> bool:
     """False when two conditions of the same scalar kind disagree, which no single
     case can satisfy. Such predicates are excluded from the property test."""
-    kinds = [x.kind for x in conditions(node) if x.kind in SCALAR]
+    kinds = [x.kind for x in predicates(node) if x.kind in SCALAR]
     if len(kinds) != len(set(kinds)):
         return False
-    return all(_violate(c, {}) for c in conditions(node) if c.negated)
+    if not _counts_agree(node):
+        return False
+    # A dose ceiling with no quantity always abstains, so no case satisfies the
+    # predicate carrying it and the property test has nothing to assert.
+    if any(c.kind == "dose_ceiling" and c.mg is None for c in predicates(node)):
+        return False
+    return all(_violate(c, {}) for c in predicates(node) if c.negated)
 
 
 def satisfying(node: Node) -> Case:
@@ -111,7 +152,7 @@ def satisfying(node: Node) -> Case:
     `_violate` returns False for kinds it cannot contradict, which `satisfiable`
     already filters out of the property test."""
     data: dict = {}
-    for cond in conditions(node):
+    for cond in predicates(node):
         (_violate if cond.negated else _satisfy)(cond, data)
     return Case(**data)
 
@@ -119,10 +160,14 @@ def satisfying(node: Node) -> Case:
 def ablated(node: Node, idx: int) -> Case:
     """Satisfying case with condition `idx`'s field removed, so it reads as unknown."""
     data: dict = {}
-    for cond in conditions(node):
+    for cond in predicates(node):
         (_violate if cond.negated else _satisfy)(cond, data)
-    target = conditions(node)[idx]
+    target = predicates(node)[idx]
     data.pop(FIELD[target.kind], None)
+    if target.kind == "prescriber_specialty":
+        data.pop("institution", None)  # both halves are evaluated, so both must go
+    if target.kind == "prior_therapy":
+        data.pop("line_of_therapy", None)  # the count half reads this one
     if target.kind == "dose_ceiling":
         data.pop("planned_dose_per", None)
     return Case(**data)
@@ -130,9 +175,9 @@ def ablated(node: Node, idx: int) -> Case:
 
 def violated(node: Node, idx: int) -> Case | None:
     data: dict = {}
-    for cond in conditions(node):
+    for cond in predicates(node):
         (_violate if cond.negated else _satisfy)(cond, data)
-    target = conditions(node)[idx]
+    target = predicates(node)[idx]
     if target.negated:
         _satisfy(target, data)  # satisfying the clause is what violates its negation
         return Case(**data)
