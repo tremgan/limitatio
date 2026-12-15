@@ -39,3 +39,15 @@ def test_generics_sharing_a_rule_text_each_resolve(served):
     s = served.by_trademark()
     for trademark in ("Alkeran", "Melphalan Ideogen", "Actos", "Repaglinide Rivopharm"):
         assert trademark in s, trademark
+
+
+def test_the_page_and_its_assets_are_served_from_the_package(served):
+    """The markup left Python, so nothing fails at import if it goes missing:
+    the wheel and the image have to carry static/ or `/` 500s at request time."""
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "text/html" in page.headers["content-type"]
+    assert "Synthetic cases only" in page.text
+    for asset, token in (("/static/style.css", "--paper"), ("/static/app.js", "/check")):
+        r = client.get(asset)
+        assert r.status_code == 200 and token in r.text, asset

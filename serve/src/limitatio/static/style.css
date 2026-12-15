@@ -1,0 +1,231 @@
+/* Swiss Style / International Typographic.
+   Tokens and the grid, button, input and section conventions are taken from
+   NovusGFX/retro-design-system (MIT), styles/41-swiss-intl and
+   tokens/41-swiss-intl.css, copied rather than linked so the page makes no
+   third-party request. */
+:root {
+  --paper: #f4f3ee;
+  --ink: #0a0a0a;
+  --red: #e63946;
+  --muted: #6a6a6a;
+  --line: #0a0a0a;
+  --font: "Helvetica Neue", "Akzidenz-Grotesk", Helvetica, "Nimbus Sans", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+/* Inverted, not restyled: the same four values, so the one accent stays one. */
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #0a0a0a; --ink: #f4f3ee; --red: #ff5a46; --muted: #8e8e8e; --line: #f4f3ee; }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.4;
+  padding: 60px 60px 40px;
+  -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
+}
+
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 20px;
+}
+
+.hdr {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  border-bottom: 2px solid var(--line);
+  padding-bottom: 8px;
+  margin-bottom: 20px;
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+h1 {
+  grid-column: 1 / 13;
+  font-weight: 700;
+  font-size: 110px;
+  line-height: 0.9;
+  letter-spacing: -4px;
+}
+.red { color: var(--red); }
+
+.big-sub {
+  grid-column: 1 / 9;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.3;
+  margin-top: 20px;
+}
+.big-sub b { font-weight: 700; }
+
+.sidebar {
+  grid-column: 9 / 13;
+  margin-top: 20px;
+  padding-left: 14px;
+  border-left: 2px solid var(--red);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.sidebar b { color: var(--ink); font-weight: 700; }
+
+.red-bar { grid-column: 1 / -1; height: 20px; background: var(--red); margin: 30px 0 10px; }
+
+.section { grid-column: 1 / -1; }
+
+h2 {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  margin: 20px 0 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+h2 .num { color: var(--red); margin-right: 12px; }
+
+p { margin-bottom: 8px; }
+a { color: inherit; text-underline-offset: 2px; }
+
+.hint { font-size: 13px; color: var(--muted); max-width: 60ch; margin: 10px 0; }
+
+summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 6px 0;
+}
+details { margin-bottom: 12px; }
+
+pre {
+  font: 12px/1.5 var(--mono);
+  white-space: pre-wrap;
+  border: 1px solid var(--line);
+  padding: 14px;
+  max-height: 260px;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+
+textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: 12.5px/1.5 var(--mono);
+}
+textarea:focus { outline: none; border-color: var(--red); }
+
+/* Form: the 12-column grid again, three fields to a row. */
+.fields { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px 20px; }
+.field { grid-column: span 4; }
+.field.submit { grid-column: 1 / -1; margin-top: 10px; }
+
+.k {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.input {
+  font-family: var(--font);
+  font-size: 15px;
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 8px 0;
+  width: 100%;
+}
+.input:focus { outline: none; border-bottom-color: var(--red); }
+.input::placeholder { color: var(--muted); }
+
+.btn {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  background: var(--ink);
+  color: var(--paper);
+  border: none;
+  border-radius: 0;
+  padding: 10px 22px;
+  cursor: pointer;
+}
+.btn:hover { background: var(--red); color: var(--paper); }
+.btn-outline { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.btn-outline:hover { background: var(--ink); color: var(--paper); }
+
+/* Result. One accent: a refusal is red, everything else is ink or muted, and
+   the verdict is spelled out, so the colour is never the only carrier. */
+.block { border-top: 1px solid var(--line); padding: 14px 0; }
+.block:first-child { border-top: none; }
+.head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+
+.verdict { font-size: 13px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+.violated { color: var(--red); }
+.satisfied { color: var(--ink); }
+.unknown { color: var(--muted); }
+
+.meta { font: 12px/1.4 var(--mono); color: var(--muted); }
+
+.lbl {
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 16px 0 7px;
+}
+
+.span {
+  margin-bottom: 7px;
+  padding-left: 14px;
+  border-left: 2px solid var(--muted);
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.span.v { border-left-color: var(--red); }
+.span.m { border-left-color: var(--ink); }
+
+.foot {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-top: 40px;
+  border-top: 2px solid var(--line);
+  padding-top: 8px;
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  body { padding: 28px 20px 32px; }
+  h1 { font-size: 56px; letter-spacing: -2px; }
+  .big-sub, .sidebar { grid-column: 1 / -1; }
+  .field { grid-column: span 6; }
+}
