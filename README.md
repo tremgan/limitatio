@@ -67,16 +67,16 @@ too. `safe` is the share of blocks where *every* annotated condition was found,
 over the 47 blocks that carry one.
 
 ```
-                          det F1              exact F1          safe
-rules                    40.6 [30.6, 49.5]   40.6 [30.6, 49.5]    0%
-Apertus-8B  per clause    48.0 [40.4, 56.0]   34.7 [27.4, 42.3]   26%
-Apertus-70B + diagnosis   63.6 [56.3, 72.2]   52.3 [43.5, 61.9]   49%
-  unioned with the rules  65.5 [57.4, 74.5]   55.7 [45.7, 66.5]   49%
-  through Pydantic AI     61.5 [55.2, 69.0]   49.2 [42.0, 57.4]   57%
-  + the therapy vocabulary
-    union                 69.2 [61.9, 77.2]   60.4 [51.2, 70.0]   45%
-    Pydantic AI           64.9 [59.3, 71.3]   54.0 [47.6, 61.1]   51%
+                          det F1              exact F1          safe  silent
+rules                    40.6 [30.6, 49.5]   40.6 [30.6, 49.5]    0%    4
+Apertus-8B  per clause    48.0 [40.4, 56.0]   34.7 [27.4, 42.3]   26%    0
+Apertus-70B + diagnosis   67.1 [60.8, 74.2]   56.2 [49.3, 63.7]   51%    3
+  unioned with the rules  70.5 [63.6, 77.9]   60.8 [52.5, 69.3]   53%    3
 ```
+
+The 8B row and the rules row predate the merged `prior_therapy` and are
+re-scored, not re-run. `silent` counts cases reported `satisfied` that the prose
+refuses, over 20 hand-written cases.
 
 Intervals are a cluster bootstrap over blocks. Two compilers are compared with a
 paired bootstrap on the difference rather than by eyeballing two overlapping
@@ -124,11 +124,13 @@ block, per-condition recall compounds.
 |---|---|---|---|
 | **Drafting aid** (the goal) | **≥ 90%** | **≥ 70%** | Surfaces the clauses and the missing facts; never asserts coverage. ~75% of blocks complete, so a reviewer verifies a list instead of re-reading the prose. |
 | **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and where a drafting aid would become a medical device. |
-| **Today** (highest recall) | 78.5% [70.9, 85.9] | 55.4% [49.1, 63.4] | 51% of blocks complete. Against unreviewed annotations. |
+| **Today** (highest recall) | 80.6% [73.4, 87.3] | 62.7% [54.8, 72.0] | 53% of blocks complete, and 3 of 20 cases approved where the prose refuses. Against unreviewed annotations. |
 
-Recall is the binding constraint: about 11 points short, against 15 for
-precision, but a missed condition is the error that costs coverage and an extra
-one costs a line of paperwork.
+Recall is the binding constraint: about 9 points short, against 7 for precision,
+but a missed condition is the error that costs coverage and an extra one costs a
+line of paperwork. The three silent approvals are the thing to fix before
+either: two are exclusions the model answered with a therapy count and no drug
+named, so the negation had nothing to attach to.
 
 ## Design
 
