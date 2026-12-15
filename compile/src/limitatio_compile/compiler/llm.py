@@ -33,7 +33,16 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_mode
 from pydantic_core import PydanticUndefined
 
 from .. import segment, structure
-from . import baseline, dedupe, graded, named_therapy, negate, remote, split_partners
+from . import (
+    baseline,
+    dedupe,
+    graded,
+    named_therapy,
+    negate,
+    one_prescriber,
+    remote,
+    split_partners,
+)
 
 RUNS = pathlib.Path(os.environ.get("LIMITATIO_EXPERIMENTS", "experiments.toml"))
 
@@ -487,8 +496,8 @@ def _dx(segs: list[str]) -> list:
 
 
 def _flat(answers: list[list], extra: list | None = None):
-    out = named_therapy(
-        graded(dedupe(negate(split_partners((extra or []) + [c for a in answers for c in a]))))
+    out = one_prescriber(
+        named_therapy(graded(dedupe(negate(split_partners((extra or []) + [c for a in answers for c in a])))))
     )
     return AllOf(of=out) if out else None
 
@@ -539,7 +548,7 @@ def _entry(segs: list[str]):
         else:
             out += found
 
-    out = named_therapy(graded(dedupe(negate(split_partners(out)))))
+    out = one_prescriber(named_therapy(graded(dedupe(negate(split_partners(out))))))
     return AllOf(of=out) if out else None
 
 

@@ -12,6 +12,7 @@ from limitatio_compile.compiler import named_therapy
 from limitatio_core.evaluate import report
 from limitatio_core.match import names, within
 from limitatio_core.schema import (
+    Age,
     AllOf,
     AnyOf,
     Case,
@@ -268,3 +269,65 @@ def test_the_guards_count_what_they_drop():
     compiler.named_therapy([PriorTherapy(span="nach Cabozantinib bei Progression",
                                          any_of=["Cabozantinib", "Progression"])])
     assert compiler.drops() == {"named_therapy": 1, "named_therapy_narrowed": 1}
+
+
+def test_a_predicate_that_refuses_everybody_is_reported():
+    """A block that no patient can satisfy looks exactly like a strict one, so
+    nothing noticed until the artifact was queried by hand. Two ANDed specialty
+    clauses are the measured shape: the case field holds one title."""
+    from limitatio_core.evaluate import contradictions
+
+    crossed = AllOf(of=[Age(span="ab 18 Jahren", min_years=18),
+                        Age(span="bis 17 Jahren", max_years=17)])
+    assert contradictions(crossed) == ["age bands require at least 18.0 and at most 17.0"]
+
+    two_titles = AllOf(of=[PrescriberSpecialty(span="Facharzt für Endokrinologie",
+                                               any_of=["Endokrinologie / Diabetologie"]),
+                           PrescriberSpecialty(span="Facharzt für Rheumatologie",
+                                               any_of=["Rheumatologie"])])
+    assert contradictions(two_titles), "two titles against one case field cannot both hold"
+
+    fine = AllOf(of=[Age(span="ab 18 Jahren", min_years=18),
+                     PrescriberSpecialty(span="Facharzt für Onkologie",
+                                         any_of=["Medizinische Onkologie"])])
+    assert contradictions(fine) == []
+
+
+def test_specialty_clauses_collapse_into_the_disjunction_the_prose_states():
+    """Evenity's prose is a list -- "einem Facharzt für Endokrinologie oder -
+    einem Facharzt für Rheumatologie oder -" -- one title per bullet, so the
+    splitter produced a clause each and the chain conjoined them into a block
+    that refused every prescriber."""
+    from limitatio_compile import compiler
+    from limitatio_core.evaluate import contradictions
+
+    clauses = [PrescriberSpecialty(span="Facharzt für Endokrinologie",
+                                   any_of=["Endokrinologie / Diabetologie"]),
+               PrescriberSpecialty(span="Facharzt für Rheumatologie", any_of=["Rheumatologie"])]
+    merged = compiler.one_prescriber(clauses)
+    assert len(merged) == 1
+    assert merged[0].any_of == ["Endokrinologie / Diabetologie", "Rheumatologie"]
+    assert contradictions(AllOf(of=merged)) == []
+
+
+def test_an_institution_clause_is_not_merged_away():
+    """Soliris asks for a specialist *and* a university centre, which is a
+    genuine conjunction, so only the title-bearing clauses collapse."""
+    from limitatio_compile import compiler
+
+    clauses = [PrescriberSpecialty(span="Facharzt für Nephrologie", any_of=["Nephrologie"]),
+               PrescriberSpecialty(span="nur in Universitätszentren",
+                                   institution="Universitätszentrum")]
+    assert len(compiler.one_prescriber(clauses)) == 2
+
+
+def test_a_specialty_capture_goes_through_the_vocabulary():
+    """The raw capture ran to the next punctuation, so it swallowed the
+    conjunction and the verb, and 179 of 344 values in the shipped artifact
+    were exactly 60 characters, the regex cap."""
+    from limitatio_compile.compiler.baseline import _conditions
+
+    out = _conditions("Die Behandlung muss durch einen Facharzt für Endokrinologie oder "
+                      "Rheumatologie erfolgen")
+    spec = [c for c in out if c.kind == "prescriber_specialty"]
+    assert [c.any_of for c in spec] == [["Endokrinologie / Diabetologie", "Rheumatologie"]]

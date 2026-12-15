@@ -262,3 +262,39 @@ def named_therapy(conds: list) -> list:
         else:
             _dropped("named_therapy")
     return out
+
+
+def one_prescriber(conds: list) -> list:
+    """Collapse the specialty clauses into the disjunction the prose states.
+
+    `Case.prescriber_specialty` holds one title, so two ANDed specialty clauses
+    cannot both hold and the block refuses every request -- which looks exactly
+    like a strict block. Evenity and Tymlos were the measured pair, and their
+    prose is a list: "einem Facharzt für Endokrinologie oder - einem Facharzt
+    für Rheumatologie oder -". The bullets put each title in its own segment, so
+    the splitter produced one clause each and the chain conjoined them.
+
+    `any_of` is already the disjunction, so the titles belong in one clause.
+    Only clauses that name a title are merged: an institution restriction is a
+    second, genuinely conjunctive requirement -- Soliris asks for a specialist
+    *and* a university centre -- and keeps its own clause.
+    """
+    spec = [c for c in conds
+            if getattr(c, "kind", None) == "prescriber_specialty"
+            and not c.negated and c.any_of]
+    if len(spec) < 2:
+        return conds
+    titles: list[str] = []
+    for c in spec:
+        titles += [t for t in c.any_of if t not in titles]
+    merged = spec[0].model_copy(update={"any_of": titles})
+    _dropped("one_prescriber", len(spec) - 1)
+    out, done = [], False
+    for c in conds:
+        if c in spec:
+            if not done:
+                out.append(merged)
+                done = True
+            continue
+        out.append(c)
+    return out

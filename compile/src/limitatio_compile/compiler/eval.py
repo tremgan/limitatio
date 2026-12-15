@@ -29,6 +29,8 @@ def run(snapshot: pathlib.Path) -> int:
         ("records (trademark, code, text)", stats["records"]),
         ("distinct texts compiled", stats["distinct_texts"]),
         ("rejected on an unverifiable span", stats["rejected"]),
+        ("predicates no patient can satisfy", stats["unsatisfiable"]),
+        ("conditions dropped by a vocabulary", sum(stats["guard_drops"].values())),
         ("blocks with >=1 condition", f"{len(withent)} ({len(withent) / stats['records']:.0%})"),
         ("mean span coverage", f"{stats['coverage_mean']:.1%}"),
         ("median span coverage", f"{stats['coverage_median']:.1%}"),
@@ -48,8 +50,20 @@ def run(snapshot: pathlib.Path) -> int:
         print(f"{k:32} {v}")
     print("\nby kind:", dict(kinds.most_common()))
 
+    if stats["unsatisfiable_detail"]:
+        print("\npredicates no patient can satisfy:")
+        for row in stats["unsatisfiable_detail"]:
+            print(f"  {row['trademark']} {row['indication_code']}: {'; '.join(row['why'])}")
+
     if violations:
         print(f"\nFAIL: {violations} blocks rejected on an unverifiable span")
+        return 1
+    # Reported rather than gated, for now. Three of these are a disjunction in
+    # the prose flattened into a conjunction -- two alternative indications in
+    # one block -- which is decisions.md 10 and not a compiler bug to fix under
+    # a gate. Gate it once that convention is settled.
+    if stats["unsatisfiable"] > len(withent) * 0.02:
+        print(f"\nFAIL: {stats['unsatisfiable']} predicates refuse every patient, over 2% of the corpus")
         return 1
     if len(withent) / stats["records"] < 0.40:
         print("\nFAIL: condition yield regressed below 40%")

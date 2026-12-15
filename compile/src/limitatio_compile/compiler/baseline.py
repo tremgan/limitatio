@@ -25,9 +25,10 @@ from limitatio_core.schema import (
     PriorTherapy,
     RiskProfile,
 )
+from limitatio_core.vocab import specialty as canon_specialty
 
 from .. import segment
-from . import dedupe, graded, named_therapy, negate, split_partners
+from . import dedupe, graded, named_therapy, negate, one_prescriber, split_partners
 
 NAME = "baseline"
 
@@ -85,7 +86,17 @@ def _conditions(seg: str) -> list:
         out.append(CombinationPartner(span=m.group(0), partner=m.group(1)))
 
     if m := RE_SPECIALTY.search(seg):
-        out.append(PrescriberSpecialty(span=m.group(0), any_of=[m.group(1).strip()]))
+        # Through the vocabulary, which already returns every federal title a
+        # phrase names. The raw capture runs to the next punctuation, so it
+        # swallowed the conjunction and the verb -- "Endokrinologie oder",
+        # "Neurologie erfolgen", "Pädiatrie beigezogen werden" -- and 179 of 344
+        # values in the shipped artifact were exactly 60 characters, the cap.
+        # Worse, the prose's disjunction came out as two ANDed conditions
+        # against a case field that holds one string, so Evenity and Tymlos
+        # required one prescriber to hold two federal titles at once. `any_of`
+        # is already the disjunction; the titles belong in one condition.
+        titles = canon_specialty(m.group(1))
+        out.append(PrescriberSpecialty(span=m.group(0), any_of=titles or [m.group(1).strip()]))
 
     if m := RE_RISK.search(seg):
         out.append(RiskProfile(span=m.group(0), any_of=["intermediär", "ungünstig"]))
@@ -96,8 +107,8 @@ def _conditions(seg: str) -> list:
 def compile_block(block: dict) -> Limitatio:
     html = block.get("description") or ""
     routed = segment.split_routed(html)
-    conds = named_therapy(graded(dedupe(negate(split_partners(
-            [c for seg in routed.get("condition", []) for c in _conditions(seg)])))))
+    conds = one_prescriber(named_therapy(graded(dedupe(negate(split_partners(
+            [c for seg in routed.get("condition", []) for c in _conditions(seg)]))))))
 
     return Limitatio(
         trademark=block.get("trademark") or "",

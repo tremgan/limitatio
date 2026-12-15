@@ -55,3 +55,52 @@ def report(node: Node, case: Case) -> dict:
         "violated": [] if verdict is True else spans(False),
         "missing": [] if verdict is True else spans(None),
     }
+
+
+# Kinds the case answers with a single value, so two clauses of that kind have
+# to be satisfied by one string. The candidates are the values the clauses
+# themselves name: if none of those works, nothing a request could send will.
+_ONE_VALUE = {
+    "severity": ("severity", lambda c: [c.level]),
+    "prescriber_specialty": ("prescriber_specialty", lambda c: list(c.any_of)),
+    "risk_profile": ("risk_profile", lambda c: list(c.any_of)),
+}
+
+
+def contradictions(node: Node) -> list[str]:
+    """Why no patient can satisfy this predicate, if that is the case.
+
+    Compiled predicates are conjunctions, and a disjunction in the prose that
+    came out as two clauses refuses everybody: Evenity and Tymlos each required
+    one prescriber to hold two federal titles at once, because "Facharzt für
+    Endokrinologie oder Rheumatologie" became two ANDed conditions against a
+    case field that holds one string. Nothing in the pipeline noticed -- a
+    predicate that refuses every request looks exactly like a strict one.
+
+    Decidable per kind and deliberately partial: it proves a contradiction, it
+    does not prove satisfiability. Cross-kind interactions and the concept
+    vocabularies are out of its reach, so an empty list means "none of the
+    shapes below", not "someone can qualify".
+    """
+    out = []
+    leaves = predicates(node)
+
+    bounds = [
+        ("age", "min_years", "max_years", "age bands"),
+        ("prior_therapy", "min_count", "max_count", "therapy counts"),
+    ]
+    for kind, lo_f, hi_f, label in bounds:
+        cs = [c for c in leaves if c.kind == kind and not c.negated]
+        los = [getattr(c, lo_f) for c in cs if getattr(c, lo_f) is not None]
+        his = [getattr(c, hi_f) for c in cs if getattr(c, hi_f) is not None]
+        if los and his and max(los) > min(his):
+            out.append(f"{label} require at least {max(los)} and at most {min(his)}")
+
+    for kind, (field, values) in _ONE_VALUE.items():
+        cs = [c for c in leaves if c.kind == kind and not c.negated and values(c)]
+        if len(cs) < 2:
+            continue
+        cands = {v for c in cs for v in values(c)}
+        if not any(all(c.check(Case(**{field: v})) is True for c in cs) for v in cands):
+            out.append(f"{kind}: no single value satisfies {[values(c) for c in cs]}")
+    return out
