@@ -28,7 +28,44 @@ def contains(recorded: list[str], concepts: list[str]) -> bool:
     """
     rec = [r.lower() for r in recorded]
     con = [c.lower() for c in concepts]
-    return any(c in r or r in c for c in con for r in rec)
+    # The case-is-terser direction needs a floor, or a one-character case value
+    # matches almost every German clinical phrase: `diagnosis=["a"]` satisfied
+    # 27 of 52 compiled blocks. Three characters rather than four because "ASS"
+    # is how these texts write acetylsalicylic acid.
+    return any(c in r or (len(r) >= 3 and r in c) for c in con for r in rec)
+
+
+def names(recorded: str, analyte: str) -> bool:
+    """Does this measured row name this analyte?
+
+    Equal after folding, or more specific than it -- never less. `contains`
+    matches both directions, which is right for a therapy class and wrong for a
+    measurement: "Hb" is a substring of "HbA1c", so a haemoglobin of 8.2
+    answered a "HbA1c >= 7" clause and the case read as satisfied.
+    """
+    from limitatio_core.atc import fold
+
+    r, a = fold(recorded), fold(analyte)
+    return bool(a) and (r == a or a in r)
+
+
+def as_specific(recorded: list[str], concepts: list[str]) -> bool | None:
+    """Three-way, because the two directions of a substring match carry
+    opposite risk.
+
+    For a therapy a terse case name against a long class name is the designed
+    path, and ATC backs it. For a disease it is the hole: a Limitatio
+    restricted to "Diabetes mellitus Typ 2" was satisfied by a case recording
+    "Diabetes", and a case recording a single character satisfied 27 of 52
+    compiled blocks. So a case value that *contains* the required concept is a
+    match, one the concept contains is the request being vaguer than the prose
+    -- which is a missing fact, not a refusal -- and no overlap is a refusal.
+    """
+    rec = [r.lower() for r in recorded]
+    con = [c.lower() for c in concepts]
+    if any(c in r for c in con for r in rec):
+        return True
+    return None if any(r in c for c in con for r in rec) else False
 
 
 def by_code(recorded: list[str], concepts: list[str]) -> bool:

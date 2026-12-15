@@ -125,6 +125,26 @@ def _flatten(conds: list) -> list:
     return out
 
 
+def _into_groups(fn, conds: list) -> list:
+    """Apply a filter inside a group as well as beside it.
+
+    `negate` walks into `of` and the value-space filters did not, so a junk
+    `severity` or a non-therapy `prior_therapy` that the structure parser put
+    in an `AnyOf` escaped the vocabulary entirely. A group left empty by the
+    filter is dropped with it.
+    """
+    out = []
+    for c in conds:
+        if (members := getattr(c, "of", None)) is None:
+            out.append(c)
+            continue
+        kept = fn(members)
+        if kept:
+            c.of = kept
+            out.append(c)
+    return out
+
+
 def graded(conds: list) -> list:
     """Drop a `severity` whose level names no grade the published scales know.
 
@@ -144,8 +164,11 @@ def graded(conds: list) -> list:
     """
     from limitatio_core.vocab import severity as canon
 
-    return [c for c in conds
-            if getattr(c, "kind", None) != "severity" or canon(getattr(c, "level", "") or "")]
+    def keep(items: list) -> list:
+        return [c for c in _into_groups(keep, items)
+                if getattr(c, "kind", None) != "severity" or canon(getattr(c, "level", "") or "")]
+
+    return keep(conds)
 
 
 def dedupe(conds: list) -> list:
@@ -195,7 +218,7 @@ def named_therapy(conds: list) -> list:
     if v is None:
         return conds
     out = []
-    for c in conds:
+    for c in _into_groups(lambda items: named_therapy(items), conds):
         names = getattr(c, "any_of", None) if getattr(c, "kind", None) == "prior_therapy" else None
         if not names or c.negated:
             out.append(c)

@@ -69,7 +69,9 @@ class Diagnosis(Predicate):
     any_of: list[NonEmptyStr] = Field(min_length=1)  # free text, linked downstream
 
     def check(self, case: "Case") -> Verdict:
-        return None if case.diagnosis is None else match.contains(case.diagnosis, self.any_of)
+        if case.diagnosis is None:
+            return None
+        return match.as_specific(case.diagnosis, self.any_of)
 
     def absence_is_certain(self, case: "Case") -> bool:
         return case.diagnosis == []
@@ -108,6 +110,15 @@ class Severity(Predicate):
         if want and got:
             return match.within(got, want)
         return self.level.lower() in case.severity.lower()
+
+    def absence_is_certain(self, case: "Case") -> bool:
+        # Two ways to reach a False that means nothing. The fallback is a
+        # substring test, so an excluded "schwer" against a case recording
+        # "terminale Niereninsuffizienz" misses and used to invert into
+        # satisfied -- a patient worse than the excluded grade reading as
+        # covered. And two different scales never compare, so an ECOG case
+        # against an NYHA exclusion is False for a reason that is not absence.
+        return False
 
 
 class PriorTherapy(Predicate):
@@ -222,13 +233,19 @@ class PriorTherapy(Predicate):
                 return True
         if case.prior_therapies is None:
             return None
-        usable = [
-            p for p in case.prior_therapies
-            if self.outcome in ("either", p.outcome) or p.outcome == "either"
-        ]
-        if any(match.contains([p.name], self.any_of) for p in usable):
+        named = [p for p in case.prior_therapies
+                 if match.contains([p.name], self.any_of)
+                 or match.by_code([p.name], self.any_of)]
+        if not named:
+            return False
+        # "either" means two different things on the two sides: the clause
+        # accepts any outcome, the record has not stated one. Conflating them
+        # let a case that merely records the drug satisfy a clause requiring
+        # that it failed -- the outcome is exactly the sort of missing fact the
+        # report exists to ask for.
+        if self.outcome == "either" or any(p.outcome == self.outcome for p in named):
             return True
-        return match.by_code([p.name for p in usable], self.any_of)
+        return None if any(p.outcome == "either" for p in named) else False
 
     def absence_is_certain(self, case: "Case") -> bool:
         return case.prior_therapies == []
@@ -270,11 +287,21 @@ class PrescriberSpecialty(Predicate):
         return self
 
     def check(self, case: "Case") -> Verdict:
+        """Both halves must hold, and a half the request is silent on is a gap.
+
+        Dropping the Nones lost the difference between "this clause has no
+        institution" and "the request did not say where": a clause demanding a
+        specialty *and* a university centre read as satisfied from the
+        specialty alone, which is the failure `institution` was added to fix.
+        """
         parts = [self._specialty(case), self._institution(case)]
-        parts = [v for v in parts if v is not None]
-        if not parts:
+        applicable = [v for half, v in zip((self.any_of, self.institution), parts, strict=True)
+                      if half]
+        if not applicable:
             return None
-        return False not in parts
+        if False in applicable:
+            return False
+        return None if None in applicable else True
 
     def _specialty(self, case: "Case") -> Verdict:
         if not self.any_of:
@@ -314,7 +341,7 @@ class RiskProfile(Predicate):
     def check(self, case: "Case") -> Verdict:
         if case.risk_profile is None:
             return None
-        return match.contains([case.risk_profile], self.any_of)
+        return match.as_specific([case.risk_profile], self.any_of)
 
     def absence_is_certain(self, case: "Case") -> bool:
         # One free-text string against a free-text list, with no vocabulary at
@@ -375,24 +402,39 @@ class LabValue(Predicate):
     def check(self, case: "Case") -> Verdict:
         if case.lab_values is None:
             return None
-        # The closest key, not the first one. Two keys can both match loosely --
-        # "NT-proBNP" and "proBNP" against an analyte of "BNP" -- and taking
-        # whichever came first made the verdict depend on dict order.
-        hits = [(n, v) for n, v in case.lab_values.items() if match.contains([n], [self.analyte])]
+        # The row has to name this analyte, not merely overlap it, and a
+        # shorter key is not a looser spelling of a longer one: a case recording
+        # Hb 8.2 answered an HbA1c >= 7 clause as satisfied, reading a
+        # haemoglobin as a glycated fraction. So the key must equal the analyte
+        # after folding, or be more specific than it -- never less. Closest
+        # first, because two keys can still both qualify and taking whichever
+        # came first made the verdict depend on dict order.
+        hits = [(n, v) for n, v in case.lab_values.items() if match.names(n, self.analyte)]
         if not hits:
             return None  # the request names lab values but not this one
         _, measured = min(hits, key=lambda kv: abs(len(kv[0]) - len(self.analyte)))
         return match.OPS[self.op](measured, self.value)
 
+    def absence_is_certain(self, case: "Case") -> bool:
+        # The comparison is exact; choosing which row to compare is not. A
+        # negated threshold on an analyte the request never measured must not
+        # invert into a verdict.
+        return False
+
 
 class AllOf(BaseModel):
     kind: Literal["all_of"] = "all_of"
-    of: list["Node"]
+    # An empty conjunction is vacuously true, so `AllOf(of=[])` evaluated to
+    # satisfied: an unconditional approval from a compiler that extracted
+    # nothing. Every construction site guards against it and `api.py` guards the
+    # top level again, but the type is where it belongs -- a predicate with no
+    # conditions in it knows nothing.
+    of: list["Node"] = Field(min_length=1)
 
 
 class AnyOf(BaseModel):
     kind: Literal["any_of"] = "any_of"
-    of: list["Node"]
+    of: list["Node"] = Field(min_length=1)
 
 
 AnyPredicate = (
@@ -475,7 +517,11 @@ class Case(BaseModel):
     age_years: float | None = Field(default=None, ge=0)
     diagnosis: list[NonEmptyStr] | None = None
     severity: NonEmptyStr | None = None
-    line_of_therapy: int | None = None
+    # Line 1 is the first, so a count below it is not a patient. `_count`
+    # derives the number of previous treatments as line - 1, and line 0 made
+    # that -1, which satisfied a "nothing came before" bound by being less than
+    # none.
+    line_of_therapy: int | None = Field(default=None, ge=1)
     prior_therapies: list[PriorTherapyRecord] | None = None
     # None means the request is silent; [] means explicitly no partner, which is
     # a violation rather than a gap. Same distinction for the two lists above.
@@ -489,7 +535,13 @@ class Case(BaseModel):
     risk_profile: NonEmptyStr | None = None
     planned_dose_mg: float | None = Field(default=None, ge=0)
     planned_dose_per: DosePer | None = None
-    planned_dose_per_n: int = 1
+    # The clause side carries `ge=1` because per_n 0 divides by zero in the
+    # rate comparison; the case side was left without it, so a request could
+    # send per_n 0 and get a 500 out of the evaluator, or per_n -1 and get a
+    # negative rate that is at or below every ceiling: 5000 mg against a 60 mg
+    # ceiling came back satisfied, with the clause in neither violated nor
+    # missing.
+    planned_dose_per_n: int = Field(default=1, ge=1)
     # analyte -> measured value, in the unit the Limitatio states. None means
     # the request is silent, which reads as unknown rather than false.
     lab_values: dict[NonEmptyStr, float] | None = None

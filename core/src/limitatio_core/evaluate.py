@@ -42,8 +42,16 @@ def report(node: Node, case: Case) -> dict:
     trace: Trace = []
     verdict = evaluate(node, case, trace)
     predicate_ids = {id(x) for x in predicates(node)}
+
+    def spans(want: Verdict) -> list[str]:
+        return [n.span for n, v in trace if v is want and id(n) in predicate_ids]
+
+    # The trace is flat, so a disjunction's losing branch is in it too. Listing
+    # it would report a violated clause underneath a satisfied verdict, which
+    # reads as a contradiction and is the point where a reader stops trusting
+    # the output: a satisfied predicate has nothing outstanding by definition.
     return {
         "verdict": {True: "satisfied", False: "violated", None: "unknown"}[verdict],
-        "violated": [n.span for n, v in trace if v is False and id(n) in predicate_ids],
-        "missing": [n.span for n, v in trace if v is None and id(n) in predicate_ids],
+        "violated": [] if verdict is True else spans(False),
+        "missing": [] if verdict is True else spans(None),
     }

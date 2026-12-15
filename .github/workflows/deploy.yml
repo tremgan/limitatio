@@ -46,6 +46,21 @@ jobs:
           docker build -t "$ACR.azurecr.io/limitatio:${GITHUB_SHA::7}" .
           docker push "$ACR.azurecr.io/limitatio:${GITHUB_SHA::7}"
 
+      # The refresh job compiled that blob against whatever the contract was
+      # then, and `store.load` validates every record with no error path, so one
+      # record the current schema cannot parse takes the whole service down at
+      # startup. Checked inside the image that will actually run it, before any
+      # traffic moves: merging the prior_therapy change against a blob compiled
+      # before it would have failed here instead of in production, where
+      # `containerapp update` replaces the live revision immediately.
+      - name: The image can load the artifact it carries
+        run: |
+          docker run --rm "$ACR.azurecr.io/limitatio:${GITHUB_SHA::7}" python -c "
+          from limitatio import store
+          blocks = store.load()
+          assert len(blocks) >= 1000, f'only {len(blocks)} blocks, the sample artifact shipped'
+          print(f'{len(blocks)} blocks load against the current contract')"
+
       - name: Roll the container app
         run: |
           az containerapp update -n "$APP" -g "$RG" \

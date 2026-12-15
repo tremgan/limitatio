@@ -46,7 +46,12 @@ def _satisfy(cond: Any, data: dict) -> None:
     elif k == "combination_partner":
         data.setdefault("combination_partners", []).append(cond.partner)
     elif k == "prescriber_specialty":
-        data["prescriber_specialty"] = cond.any_of[0]
+        # Both halves, because both are now evaluated and a clause naming an
+        # institution is not satisfied by a specialty alone.
+        if cond.any_of:
+            data["prescriber_specialty"] = cond.any_of[0]
+        if cond.institution:
+            data["institution"] = cond.institution
     elif k == "risk_profile":
         data["risk_profile"] = cond.any_of[0]
     elif k == "dose_ceiling":
@@ -89,7 +94,11 @@ def _violate(cond: Any, data: dict) -> bool:
             return False
     elif k in ("diagnosis", "combination_partner"):
         data[FIELD[k]] = ["zzz-unrelated"]
-    elif k in ("severity", "prescriber_specialty", "risk_profile"):
+    elif k == "prescriber_specialty":
+        data[FIELD[k]] = "zzz-unrelated"
+        if cond.institution:
+            data["institution"] = "zzz-unrelated"
+    elif k in ("severity", "risk_profile"):
         data[FIELD[k]] = "zzz-unrelated"
     else:
         return False
@@ -145,6 +154,8 @@ def ablated(node: Node, idx: int) -> Case:
         (_violate if cond.negated else _satisfy)(cond, data)
     target = predicates(node)[idx]
     data.pop(FIELD[target.kind], None)
+    if target.kind == "prescriber_specialty":
+        data.pop("institution", None)  # both halves are evaluated, so both must go
     if target.kind == "prior_therapy":
         data.pop("line_of_therapy", None)  # the count half reads this one
     if target.kind == "dose_ceiling":
