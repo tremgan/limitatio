@@ -54,6 +54,8 @@ def unsupported(node: Node, _text: str = "") -> list[str]:
         if field is None:
             continue
         value = getattr(cond, field)
+        if value is None:
+            continue  # nothing claimed, nothing to support
         if not _quotes(cond.span, value):
             bad.append(f"{cond.kind} {value:g} not in {cond.span!r}")
     return bad

@@ -362,12 +362,21 @@ class RiskProfile(Predicate):
 
 class DoseCeiling(Predicate):
     kind: Literal["dose_ceiling"] = "dose_ceiling"
-    # A ceiling of zero is not a ceiling. It is what the model writes when it
-    # reads a duration as a dose: "über 2 Jahre" came back as mg 0.0, per
-    # month, per_n 24, and two blocks produced mg 0.0 with no quantity in the
-    # span at all. per_n 0 is worse than wrong, it divides by zero in the rate
-    # comparison: "maximal 6 Zyklen" produced per_n 0.
-    mg: float = Field(gt=0)
+    # Optional, because requiring it is what made the model invent one. A
+    # ceiling of zero is not a ceiling -- it is what comes back when a duration
+    # is read as a dose, "über 2 Jahre" as mg 0.0 per month per_n 24 -- so `gt=0`
+    # forbade it, and the 70B answered with the smallest float that passes:
+    # three of six ceilings in the next run were mg 1e-06, including "maximal 6
+    # Zyklen" and "Erhaltungstherapie über 2 Jahre" at per_n 730. One microgram
+    # per day is a ceiling no patient can satisfy, so forbidding zero turned a
+    # detectable nonsense into a formally valid refusal of everybody.
+    #
+    # With no value the condition states a period and no quantity, and the
+    # evaluator abstains on it. That is a duration wearing this kind, which is
+    # the missing kind the corpus scan found -- 47 segments state a therapy
+    # duration and nothing can hold one. Abstaining costs precision and not
+    # safety, which is the right way round until that kind exists.
+    mg: float | None = Field(default=None, gt=0)
     per: DosePer = "day"
     # "alle zwei Wochen" is per="week", per_n=2. Four of the five dose clauses
     # in the annotated sample are intervals, and without this the nearest
@@ -375,6 +384,8 @@ class DoseCeiling(Predicate):
     per_n: int = Field(default=1, ge=1)
 
     def check(self, case: "Case") -> Verdict:
+        if self.mg is None:
+            return None  # a period with no quantity bounds nothing
         if case.planned_dose_mg is None:
             return None
         if case.planned_dose_per is None:

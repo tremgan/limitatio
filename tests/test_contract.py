@@ -67,6 +67,23 @@ def test_a_dose_without_a_period_is_not_a_rate():
     assert verdict(ceiling, Case(planned_dose_mg=1000, planned_dose_per="day")) == "violated"
 
 
+def test_a_dose_ceiling_without_a_quantity_bounds_nothing():
+    """Requiring `mg` is what made the model invent one. `gt=0` forbade the zero
+    a duration came back as, and the next run answered with 1e-06 -- three of
+    six ceilings, including "maximal 6 Zyklen" and "über 2 Jahre" at per_n 730.
+    One microgram a day refuses every patient, so the bound turned detectable
+    nonsense into a formally valid refusal. Omitted, it abstains."""
+    duration = DoseCeiling(span="maximal 6 Zyklen", per="day", per_n=6)
+    assert verdict(duration, Case(planned_dose_mg=500, planned_dose_per="day")) == "unknown"
+    real = DoseCeiling(span="maximale Dosierung 40 mg täglich", mg=40)
+    assert verdict(real, Case(planned_dose_mg=500, planned_dose_per="day")) == "violated"
+
+    from limitatio_compile.compiler import llm
+
+    assert "mg" not in llm.SCHEMA["$defs"]["DoseCeiling"]["required"], \
+        "a required field is what the model invents a value for"
+
+
 def test_a_case_may_not_send_a_period_that_is_not_one():
     """The clause side carries the floor because per_n 0 divides by zero in the
     rate comparison. Without it on the case side, per_n 0 was a 500 out of the

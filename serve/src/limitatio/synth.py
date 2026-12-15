@@ -140,6 +140,10 @@ def satisfiable(node: Node) -> bool:
         return False
     if not _counts_agree(node):
         return False
+    # A dose ceiling with no quantity always abstains, so no case satisfies the
+    # predicate carrying it and the property test has nothing to assert.
+    if any(c.kind == "dose_ceiling" and c.mg is None for c in predicates(node)):
+        return False
     return all(_violate(c, {}) for c in predicates(node) if c.negated)
 
 
