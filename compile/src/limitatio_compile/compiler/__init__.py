@@ -125,6 +125,26 @@ def _flatten(conds: list) -> list:
     return out
 
 
+# What the vocabulary filters removed, by filter. A span rejection is counted
+# in `build.compile_all`'s stats and gates CI; these were not counted anywhere,
+# so tightening a value space looked free. Module-level for the same reason
+# `llm.TRUNCATED` is: the filters sit inside a chain with no return channel.
+DROPPED: dict[str, int] = {}
+
+
+def drops() -> dict[str, int]:
+    return dict(DROPPED)
+
+
+def reset_drops() -> None:
+    DROPPED.clear()
+
+
+def _dropped(by: str, n: int = 1) -> None:
+    if n:
+        DROPPED[by] = DROPPED.get(by, 0) + n
+
+
 def _into_groups(fn, conds: list) -> list:
     """Apply a filter inside a group as well as beside it.
 
@@ -139,9 +159,12 @@ def _into_groups(fn, conds: list) -> list:
             out.append(c)
             continue
         kept = fn(members)
-        if kept:
-            c.of = kept
-            out.append(c)
+        if not kept:
+            continue
+        # A copy, because a filter that used to only select now rewrites the
+        # caller's models, and a group of one is `AllOf` with extra steps --
+        # `dedupe`'s unwrapping has already run by the time a filter empties it.
+        out.append(kept[0] if len(kept) == 1 else c.model_copy(update={"of": kept}))
     return out
 
 
@@ -165,8 +188,11 @@ def graded(conds: list) -> list:
     from limitatio_core.vocab import severity as canon
 
     def keep(items: list) -> list:
-        return [c for c in _into_groups(keep, items)
-                if getattr(c, "kind", None) != "severity" or canon(getattr(c, "level", "") or "")]
+        inner = _into_groups(keep, items)
+        out = [c for c in inner
+               if getattr(c, "kind", None) != "severity" or canon(getattr(c, "level", "") or "")]
+        _dropped("graded", len(inner) - len(out))
+        return out
 
     return keep(conds)
 
@@ -225,8 +251,14 @@ def named_therapy(conds: list) -> list:
             continue
         kept = [x for x in names if v.known(x)]
         if kept:
-            out.append(c if len(kept) == len(names) else c.model_copy(update={"any_of": kept}))
+            if len(kept) != len(names):
+                _dropped("named_therapy_narrowed")
+                c = c.model_copy(update={"any_of": kept})
+            out.append(c)
         elif c.min_count is not None or c.max_count is not None:
             # The names were not therapies, but the count still is a claim.
+            _dropped("named_therapy_narrowed")
             out.append(c.model_copy(update={"any_of": []}))
+        else:
+            _dropped("named_therapy")
     return out

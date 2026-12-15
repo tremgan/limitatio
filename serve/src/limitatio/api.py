@@ -152,8 +152,15 @@ def index() -> str:
 @app.get("/healthz")
 def healthz() -> dict:
     s = store.by_trademark()
+    dropped = store.dropped()
     return {
         "artifact": store.latest_artifact().name,
         "trademarks": len(s),
         "blocks": sum(len(v) for v in s.values()),
+        # Records the artifact carries that this build cannot read, which means
+        # the compiled artifact predates the contract. Visible rather than
+        # merely survivable: a dropped block answers as though the drug carried
+        # no Limitatio at all.
+        "unreadable": len(dropped),
+        "unreadable_sample": sorted(set(dropped))[:5],
     }

@@ -11,6 +11,7 @@ import pathlib
 
 from limitatio_core.paths import data_dir
 from limitatio_core.schema import Limitatio
+from pydantic import ValidationError
 
 
 def latest_artifact(d: pathlib.Path | None = None) -> pathlib.Path:
@@ -24,10 +25,45 @@ def latest_artifact(d: pathlib.Path | None = None) -> pathlib.Path:
 
 
 def load(path: pathlib.Path | None = None) -> list[Limitatio]:
+    """Every record the current contract can read, and a count of the rest.
+
+    The artifact is compiled by another lifecycle: the monthly refresh writes it
+    against whatever the schema was then, and the deploy ships whatever the
+    refresh last exported. So a contract change can make a perfectly good blob
+    partly unreadable -- tightening `prior_therapy` left 171 of 2,255 records
+    carrying a kind that no longer exists. This was a bare list comprehension,
+    so that was not 171 records skipped, it was a container that raised on the
+    first one and never served a request.
+
+    Dropping them is the lesser error and it is the project's own rule -- a
+    rejection that crashes is worse than no rejection -- but a silent drop is
+    not: a dropped block answers as though the drug carried no Limitatio. The
+    count is on `/healthz` so a stale artifact is visible rather than merely
+    survivable.
+    """
     p = path or latest_artifact()
     opener = gzip.open if p.suffix == ".gz" else open
     with opener(p, "rt", encoding="utf-8") as f:
-        return [Limitatio.model_validate(x) for x in json.load(f)]
+        rows = json.load(f)
+    out, dropped = [], []
+    for row in rows:
+        try:
+            out.append(Limitatio.model_validate(row))
+        except ValidationError:
+            dropped.append(row.get("trademark") or "?")
+    _dropped.clear()
+    _dropped.extend(dropped)
+    return out
+
+
+# Set by `load`, read by `/healthz`. A module-level list rather than a return
+# value because every caller goes through the cached `by_trademark`.
+_dropped: list[str] = []
+
+
+def dropped() -> list[str]:
+    """Trademarks whose records the current contract could not read."""
+    return list(_dropped)
 
 
 @functools.lru_cache(maxsize=1)

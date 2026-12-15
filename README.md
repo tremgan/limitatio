@@ -300,9 +300,10 @@ inside the exception; this says whether you are inside it.
   review so far was model-driven, so it produces a list for a clinician to
   adjudicate rather than a replacement. `eval/gold.json` and `eval/cases/` are
   marked `reviewed: false`.
-- **Closed value spaces for `prior_therapy` and `line_of_therapy`**, at 20.7 and
-  31.6 per cent precision. Both have a nameable vocabulary to close against, the
-  way `severity` and `prescriber_specialty` already are.
+- **Closed value spaces for `lab_value` and `risk_profile`**, the two kinds
+  still taking free text. `prior_therapy` is closed against the drug
+  vocabulary, which is what merging `line_of_therapy` into it made possible;
+  these two have a nameable vocabulary to close against the same way.
 - **Concept linking**, mapping free text like "zielgerichtete Therapie gegen
   VEGF" onto ATC codes. Deferred because a mapping error yields a confident
   verdict with a valid span attached, which the span guard cannot catch, so it

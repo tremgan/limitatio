@@ -12,6 +12,7 @@ import statistics
 from limitatio_core.paths import artifact_path
 from limitatio_core.schema import Limitatio
 
+from . import compiler as compiler_guards
 from . import lake, pull, segment, spans
 from .compiler import baseline, llm
 
@@ -82,6 +83,11 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
         "distinct_texts": len(by_text),
         "rejected": len(rejected),
         "rejected_detail": rejected[:20],
+        # What the vocabulary filters removed, beside what the span check
+        # rejected. A tightened value space used to leave no trace here at all,
+        # so it read as free: the span rejection was the only visible cost of a
+        # compile dropping something.
+        "guard_drops": compiler_guards.drops(),
         "with_condition": len(withent),
         "coverage_mean": round(statistics.mean(cov), 4),
         "coverage_median": round(statistics.median(cov), 4),

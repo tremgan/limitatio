@@ -234,9 +234,37 @@ def test_named_therapy_keeps_a_count_that_names_nothing():
 
 def test_the_value_space_filters_reach_inside_a_disjunction():
     """`negate` always walked into `of` and these did not, so junk inside an
-    `AnyOf` escaped the vocabulary entirely."""
+    `AnyOf` escaped the vocabulary entirely. A disjunction the filter reduces to
+    one member is unwrapped, because a group of one is `AllOf` with extra steps
+    and `dedupe`'s unwrapping has already run by the time a filter empties it."""
     group = AnyOf(of=[PriorTherapy(span="nach Cabozantinib", any_of=["Cabozantinib"]),
                       PriorTherapy(span="bei Progression", any_of=["Progression"])])
     kept = named_therapy([group])
-    assert len(kept) == 1
-    assert [c.any_of for c in kept[0].of] == [["Cabozantinib"]]
+    assert [(c.kind, c.any_of) for c in kept] == [("prior_therapy", ["Cabozantinib"])]
+
+
+def test_a_filter_does_not_rewrite_the_caller_s_models():
+    """These used to only select and now narrow, so mutating in place changed
+    the contract for everything upstream holding the same objects."""
+    inner = [PriorTherapy(span="nach Cabozantinib", any_of=["Cabozantinib"]),
+             PriorTherapy(span="bei Progression", any_of=["Progression"])]
+    group = AnyOf(of=inner)
+    named_therapy([group])
+    assert [c.span for c in group.of] == [c.span for c in inner], "the group was rewritten"
+
+
+def test_the_guards_count_what_they_drop():
+    """A span rejection is counted and gates CI; these were counted nowhere, so
+    tightening a value space looked free.
+
+    Through the module rather than the name imported above, because
+    `test_boundary` drops every `limitatio_compile` module from `sys.modules`,
+    so a counter read after it would belong to a different module object than
+    the function that incremented it."""
+    from limitatio_compile import compiler
+
+    compiler.reset_drops()
+    compiler.named_therapy([PriorTherapy(span="bei Progression", any_of=["Progression"])])
+    compiler.named_therapy([PriorTherapy(span="nach Cabozantinib bei Progression",
+                                         any_of=["Cabozantinib", "Progression"])])
+    assert compiler.drops() == {"named_therapy": 1, "named_therapy_narrowed": 1}

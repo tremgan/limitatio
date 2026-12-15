@@ -370,6 +370,7 @@ def _record(entry: dict) -> None:
 #: quality signal, not a detail, so it is counted and reported rather than
 #: absorbed silently by the salvage below.
 TRUNCATED = 0
+REJECTED = 0
 
 
 def _objects(raw: str) -> list[dict]:
@@ -406,12 +407,21 @@ def _conditions(raw: str, words: list[str] | None = None, model: type | None = N
     a block whose conditions did not fit the output budget. The conditions
     before the cut are well-formed and are kept.
     """
-    global TRUNCATED
+    global TRUNCATED, REJECTED
     try:
-        return _validate(json.loads(raw), words, model)
-    except (ValidationError, json.JSONDecodeError):
-        pass
-    TRUNCATED += 1
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        # The answer stops mid-object, which is the output budget.
+        TRUNCATED += 1
+    else:
+        try:
+            return _validate(payload, words, model)
+        except ValidationError:
+            # A complete answer the contract refuses. Counted apart from
+            # truncation, because tightening a field used to show up as a
+            # truncation and the two call for opposite fixes: a bigger budget
+            # against a narrower grammar.
+            REJECTED += 1
     out = []
     for obj in _objects(raw):
         try:

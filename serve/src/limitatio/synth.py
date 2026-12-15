@@ -36,8 +36,14 @@ def _satisfy(cond: Any, data: dict) -> None:
     elif k == "prior_therapy":
         # The count half reads the line, which is the count plus one.
         if cond.min_count is not None or cond.max_count is not None:
-            n = cond.min_count if cond.min_count is not None else cond.max_count
-            data["line_of_therapy"] = n + 1
+            # Inside the intersection of every bound seen so far, not this
+            # condition's own value: each condition used to overwrite the last,
+            # so two compatible bounds produced a case satisfying only the
+            # second and the property test asserted a True it did not get.
+            lo = (cond.min_count or 0) + 1
+            hi = cond.max_count + 1 if cond.max_count is not None else None
+            val = max(lo, data.get("line_of_therapy") or lo)
+            data["line_of_therapy"] = min(val, hi) if hi is not None else val
         if cond.any_of:
             out = "either" if cond.outcome == "either" else cond.outcome
             data.setdefault("prior_therapies", []).append(

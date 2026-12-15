@@ -76,6 +76,12 @@
   {"phrase": "Immunsuppressiva", "prefixes": ["L04A"], "reviewed": false,
    "note": "Corpus: 3, all as a prior therapy in an oncological context."},
 
+  {"phrase": "Fluoropyrimidin", "prefixes": ["L01BC"], "reviewed": false,
+   "note": "5-Fluorouracil L01BC02, Capecitabin L01BC06, Tegafur L01BC53. The guard was deleting Opdivo's annotated \"nach vorangegangener Fluoropyrimidin-basierter Therapie\" because the class was missing, which removes a hard entry condition from the predicate."},
+
+  {"phrase": "Fluoropyrimidine", "prefixes": ["L01BC"], "reviewed": false,
+   "note": "Plural form."},
+
   {"phrase": "zielgerichtete Therapie gegen VEGF",
    "prefixes": ["L01EK", "L01FG", "L01EX01", "L01EX02", "L01EX03", "L01EX07"],
    "reviewed": false,

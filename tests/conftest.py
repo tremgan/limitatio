@@ -41,10 +41,15 @@ def vocabulary(tmp_path_factory):
     )
     os.environ["LIMITATIO_DATA"] = str(d)
     os.environ["LIMITATIO_VOCAB"] = str(VOCAB)
-    for cache in (atc.default, vocab.specialties, vocab.grades):
+    # Every cache that reads a vocabulary file. `_scales` and `_words` are the
+    # two the severity path uses and they were missing, which is harmless only
+    # while LIMITATIO_VOCAB points at the same directory the ambient default
+    # resolves to.
+    caches = (atc.default, vocab.specialties, vocab.grades, vocab._scales, vocab._words)
+    for cache in caches:
         cache.cache_clear()
     yield d
-    for cache in (atc.default, vocab.specialties, vocab.grades):
+    for cache in caches:
         cache.cache_clear()
 
 

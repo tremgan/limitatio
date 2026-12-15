@@ -1,25 +1,80 @@
 {
   "note": "Treatments that are real prior therapies and have no ATC code at all, or whose branch mapping is a clinical judgement nobody has made yet. They are nameable, which is what `compiler.named_therapy` asks of a therapy concept, and they subsume nothing, so `Atc.covers` still answers None and the evaluator reports unknown rather than guessing. Kept out of atc-classes.json because an entry there must name branches, and tests/test_atc.py enforces that.",
   "phrases": [
-    {"phrase": "Chemotherapie", "reviewed": false,
-     "note": "L01 would be the obvious prefix and is wrong: it subsumes the monoclonals, and a Limitatio asking for prior chemotherapy does not accept rituximab as one."},
-    {"phrase": "Standardchemotherapie", "reviewed": false, "note": "See Chemotherapie."},
-    {"phrase": "systemische Behandlung", "reviewed": false,
-     "note": "Any systemic drug therapy; no branch can express it."},
-    {"phrase": "Radiotherapie", "reviewed": false,
-     "note": "A real prior therapy with no ATC code at all, which is why this file exists."},
-    {"phrase": "Bestrahlungstherapie", "reviewed": false, "note": "See Radiotherapie."},
-    {"phrase": "Strahlentherapie", "reviewed": false, "note": "See Radiotherapie."},
-    {"phrase": "Stammzelltransplantation", "reviewed": false,
-     "note": "HSZT in the texts. No ATC code."},
-    {"phrase": "DMARDs", "reviewed": false,
-     "note": "The class spans L04A, M01C, P01BA02, A07EC01 and L01BA01, so any prefix list would be a clinical judgement nobody has made."},
-    {"phrase": "DMARD", "reviewed": false, "note": "Singular form."},
-    {"phrase": "krankheitsmodifizierende Therapie", "reviewed": false,
-     "note": "The German for DMARD therapy, used in the MS blocks."},
-    {"phrase": "endokrine Therapie", "reviewed": false,
-     "note": "Aromatase inhibitors, tamoxifen and the GnRH analogues together, i.e. parts of L02A, L02B and G03X; which parts is a clinical call."},
-    {"phrase": "monoklonale Antikörper", "reviewed": false,
-     "note": "L01F is the oncological branch only; the texts use the phrase across indications."}
+    {
+      "phrase": "Chemotherapie",
+      "reviewed": false,
+      "note": "L01 would be the obvious prefix and is wrong: it subsumes the monoclonals, and a Limitatio asking for prior chemotherapy does not accept rituximab as one."
+    },
+    {
+      "phrase": "Standardchemotherapie",
+      "reviewed": false,
+      "note": "See Chemotherapie."
+    },
+    {
+      "phrase": "systemische Behandlung",
+      "reviewed": false,
+      "note": "Any systemic drug therapy; no branch can express it."
+    },
+    {
+      "phrase": "Radiotherapie",
+      "reviewed": false,
+      "note": "A real prior therapy with no ATC code at all, which is why this file exists."
+    },
+    {
+      "phrase": "Bestrahlungstherapie",
+      "reviewed": false,
+      "note": "See Radiotherapie."
+    },
+    {
+      "phrase": "Strahlentherapie",
+      "reviewed": false,
+      "note": "See Radiotherapie."
+    },
+    {
+      "phrase": "Stammzelltransplantation",
+      "reviewed": false,
+      "note": "HSZT in the texts. No ATC code."
+    },
+    {
+      "phrase": "DMARDs",
+      "reviewed": false,
+      "note": "The class spans L04A, M01C, P01BA02, A07EC01 and L01BA01, so any prefix list would be a clinical judgement nobody has made."
+    },
+    {
+      "phrase": "DMARD",
+      "reviewed": false,
+      "note": "Singular form."
+    },
+    {
+      "phrase": "krankheitsmodifizierende Therapie",
+      "reviewed": false,
+      "note": "The German for DMARD therapy, used in the MS blocks."
+    },
+    {
+      "phrase": "endokrine Therapie",
+      "reviewed": false,
+      "note": "Aromatase inhibitors, tamoxifen and the GnRH analogues together, i.e. parts of L02A, L02B and G03X; which parts is a clinical call."
+    },
+    {
+      "phrase": "monoklonale Antikörper",
+      "reviewed": false,
+      "note": "L01F is the oncological branch only; the texts use the phrase across indications."
+    },
+    {
+      "phrase": "orale Therapie",
+      "reviewed": false,
+      "note": "A route, not a class. Remodulin's annotated \"bei Versagen der oralen und inhalativen Therapie\" was deleted by the guard for naming no drug."
+    },
+    {
+      "phrase": "inhalative Therapie",
+      "reviewed": false,
+      "note": "See orale Therapie."
+    },
+    {
+      "phrase": "herkömmliche Behandlung",
+      "reviewed": false,
+      "note": "Vague in the prose itself -- Protopic says \"falls die herkömmliche Behandlung nicht genügend wirksam ist\" -- so it resolves to no branch and the clause stays unknown rather than being deleted."
+    }
   ]
 }
