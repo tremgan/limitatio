@@ -68,6 +68,25 @@ def _scales() -> list[tuple[str, re.Pattern, set[str]]]:
 
 
 @functools.lru_cache(maxsize=1)
+def grades(scale: str) -> list[str]:
+    """The scale's grades, low to high. The comparison needs an order and the
+    file is the only place that knows it; `match.within` used to carry a
+    hardcoded list that had no word grades in it at all, so "mittelschwer bis
+    schwer" against a case recording "schwer" fell through to string equality
+    and came back violated."""
+    f = _dir() / "severity.json"
+    if not f.exists():
+        return []
+    d = json.loads(f.read_text())
+    if scale == "SCHWERE":
+        return list(d.get("words_order") or [])
+    for s in d["scales"]:
+        if s["name"] == scale:
+            return [g.upper() for g in s["grades"]]
+    return []
+
+
+@functools.lru_cache(maxsize=1)
 def _words() -> dict[str, str]:
     f = _dir() / "severity.json"
     return json.loads(f.read_text())["words"] if f.exists() else {}
@@ -81,16 +100,22 @@ def severity(text: str) -> str | None:
     """
     if not text:
         return None
-    for name, cue, grades in _scales():
+    for name, cue, scale_grades in _scales():
         if not cue.search(text):
             continue
-        found = [g for g in re.findall(r"\b([IVX]+|[0-5]|[ABC])\b", text) if g.upper() in grades]
+        found = [g for g in re.findall(r"\b([IVX]+|[0-5]|[ABC])\b", text) if g.upper() in scale_grades]
         if found:
             lo, hi = found[0].upper(), found[-1].upper()
             return f"{name}:{lo}" if lo == hi else f"{name}:{lo}-{hi}"
         return name
     low = text.lower()
-    for word, canon in _words().items():
-        if word in low:
-            return f"SCHWERE:{canon}"
+    # Every word the text uses, in the order the scale ranks them, so
+    # "mittelschwerer bis schwerer" keeps both ends instead of collapsing to
+    # the first one found -- the upper bound is half the claim.
+    order = grades("SCHWERE")
+    found = sorted({c for w, c in _words().items() if w in low},
+                   key=lambda c: order.index(c) if c in order else 0)
+    if found:
+        lo, hi = found[0], found[-1]
+        return f"SCHWERE:{lo}" if lo == hi else f"SCHWERE:{lo}-{hi}"
     return None

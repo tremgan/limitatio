@@ -6,7 +6,7 @@ verbatim span it was compiled from, which is what spans.py checks.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from limitatio_core import match
 from limitatio_core.vocab import severity as canon_severity
@@ -16,13 +16,26 @@ from limitatio_core.vocab import specialty as canon_specialty
 # is silent, so the request is incomplete on this point.
 Verdict = bool | None
 
+# Every free-text concept, on both sides of the comparison. `_contains` tests
+# `c in r or r in c` and "" is a substring of everything, so one empty string
+# anywhere satisfies every condition that reads it: Case(diagnosis=[""]) passed
+# a Mammakarzinom requirement, and the API accepted it. Whitespace is stripped
+# before the length check, because " " is a substring of every value with a
+# space in it and would have been the same hole one character along.
+NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
 DosePer = Literal["day", "week", "month", "administration"]
 LabOp = Literal["<", "<=", ">", ">=", "=="]
 Outcome = Literal["failed", "intolerant", "either", "no_progression"]
 
 
 class Predicate(BaseModel):
-    span: str  # verbatim substring of the Limitatio text
+    # NaN compares False against every bound, so a NaN ceiling read as
+    # `violated` rather than being refused. The Case rejects it at the edge and
+    # so must the predicate, or a compile can write one into the artifact.
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    span: NonEmptyStr  # verbatim substring of the Limitatio text
     # "Keine vorherige systemische Behandlung", "Ohne Therapie mit
     # Checkpoint-Inhibitoren". A flag rather than a Not node, because the texts
     # negate a single clause and never a subtree, and because a recursive node
@@ -53,7 +66,7 @@ class Predicate(BaseModel):
 
 class Diagnosis(Predicate):
     kind: Literal["diagnosis"] = "diagnosis"
-    any_of: list[str]  # free text concepts, linked downstream
+    any_of: list[NonEmptyStr] = Field(min_length=1)  # free text, linked downstream
 
     def check(self, case: "Case") -> Verdict:
         return None if case.diagnosis is None else match.contains(case.diagnosis, self.any_of)
@@ -64,8 +77,15 @@ class Diagnosis(Predicate):
 
 class Age(Predicate):
     kind: Literal["age"] = "age"
-    min_years: float | None = None
-    max_years: float | None = None
+    min_years: float | None = Field(default=None, ge=0)
+    max_years: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _bounds_hold(self) -> "Age":
+        if (self.min_years is not None and self.max_years is not None
+                and self.min_years > self.max_years):
+            raise ValueError("age bounds cross, so no patient can satisfy them")
+        return self
 
     def check(self, case: "Case") -> Verdict:
         if case.age_years is None:
@@ -77,7 +97,7 @@ class Age(Predicate):
 
 class Severity(Predicate):
     kind: Literal["severity"] = "severity"
-    level: str
+    level: NonEmptyStr
 
     def check(self, case: "Case") -> Verdict:
         if case.severity is None:
@@ -128,9 +148,9 @@ class PriorTherapy(Predicate):
     # too. Constraining the schema makes that unreachable for a model decoding
     # against it, rather than asking the prompt for one more thing it might
     # ignore.
-    any_of: list[str] = []
-    min_count: int | None = None
-    max_count: int | None = None
+    any_of: list[NonEmptyStr] = []
+    min_count: int | None = Field(default=None, ge=0)
+    max_count: int | None = Field(default=None, ge=0)
     outcome: Outcome = "either"
 
     @model_validator(mode="after")
@@ -216,7 +236,7 @@ class PriorTherapy(Predicate):
 
 class CombinationPartner(Predicate):
     kind: Literal["combination_partner"] = "combination_partner"
-    partner: str
+    partner: NonEmptyStr
 
     def check(self, case: "Case") -> Verdict:
         if case.combination_partners is None:
@@ -230,11 +250,35 @@ class CombinationPartner(Predicate):
 
 
 class PrescriberSpecialty(Predicate):
+    """Who may prescribe, and where.
+
+    Either half can carry the clause on its own. Soliris restricts its
+    indication to "Universitätszentren oder ... Kantonsspitälern" and names no
+    specialty at all, which is why `any_of` may be empty when `institution` is
+    set -- the annotated set has exactly that, and a blanket non-empty bound on
+    `any_of` would have made the real clause unrepresentable.
+    """
+
     kind: Literal["prescriber_specialty"] = "prescriber_specialty"
-    any_of: list[str]
-    institution: str | None = None
+    any_of: list[NonEmptyStr] = []
+    institution: NonEmptyStr | None = None
+
+    @model_validator(mode="after")
+    def _restricts_something(self) -> "PrescriberSpecialty":
+        if not self.any_of and self.institution is None:
+            raise ValueError("a prescriber restriction names a specialty, an institution, or both")
+        return self
 
     def check(self, case: "Case") -> Verdict:
+        parts = [self._specialty(case), self._institution(case)]
+        parts = [v for v in parts if v is not None]
+        if not parts:
+            return None
+        return False not in parts
+
+    def _specialty(self, case: "Case") -> Verdict:
+        if not self.any_of:
+            return None
         if case.prescriber_specialty is None:
             return None
         want = {t for v in self.any_of for t in canon_specialty(v)}
@@ -243,30 +287,67 @@ class PrescriberSpecialty(Predicate):
             return bool(want & got)
         return match.contains([case.prescriber_specialty], self.any_of)
 
+    def _institution(self, case: "Case") -> Verdict:
+        """Lexical, and deliberately not a vocabulary.
+
+        The annotated values are phrases rather than titles -- "Universitätszentrum
+        oder Kantonsspital", "zertifizierte kardiologische Weiterbildungsstätte
+        Kategorie A" -- and inventing a closed list of Swiss hospital categories
+        from two examples would be the guess the ATC file warns about.
+        """
+        if self.institution is None or case.institution is None:
+            return None
+        return match.contains([case.institution], [self.institution])
+
+    def absence_is_certain(self, case: "Case") -> bool:
+        # Free text on both sides with no vocabulary behind the institution and
+        # only a partial one behind the specialty, so a miss is not absence: it
+        # is the lexical gap. Under negation this keeps the clause unknown
+        # rather than inverting a miss into a silent approval.
+        return False
+
 
 class RiskProfile(Predicate):
     kind: Literal["risk_profile"] = "risk_profile"
-    any_of: list[str]
+    any_of: list[NonEmptyStr] = Field(min_length=1)
 
     def check(self, case: "Case") -> Verdict:
         if case.risk_profile is None:
             return None
         return match.contains([case.risk_profile], self.any_of)
 
+    def absence_is_certain(self, case: "Case") -> bool:
+        # One free-text string against a free-text list, with no vocabulary at
+        # all. A miss says nothing, so negation must not invert it: verified
+        # before this, `RiskProfile(any_of=["ungünstig"], negated=True)` against
+        # a case recording "hohes Risiko" came back satisfied.
+        return False
+
 
 class DoseCeiling(Predicate):
     kind: Literal["dose_ceiling"] = "dose_ceiling"
-    mg: float
+    # A ceiling of zero is not a ceiling. It is what the model writes when it
+    # reads a duration as a dose: "über 2 Jahre" came back as mg 0.0, per
+    # month, per_n 24, and two blocks produced mg 0.0 with no quantity in the
+    # span at all. per_n 0 is worse than wrong, it divides by zero in the rate
+    # comparison: "maximal 6 Zyklen" produced per_n 0.
+    mg: float = Field(gt=0)
     per: DosePer = "day"
     # "alle zwei Wochen" is per="week", per_n=2. Four of the five dose clauses
     # in the annotated sample are intervals, and without this the nearest
     # expressible value is simply wrong rather than approximate.
-    per_n: int = 1
+    per_n: int = Field(default=1, ge=1)
 
     def check(self, case: "Case") -> Verdict:
         if case.planned_dose_mg is None:
             return None
-        per = case.planned_dose_per or self.per
+        if case.planned_dose_per is None:
+            # Borrowing the clause's own period was deciding where it should
+            # abstain: 1000 mg with no period stated read as 1000 mg per day
+            # against a 40 mg/day ceiling and came back violated, and 40 mg with
+            # no period came back satisfied. A quantity is not a rate.
+            return None
+        per = case.planned_dose_per
         rate = match.per_day(case.planned_dose_mg, per, case.planned_dose_per_n)
         limit = match.per_day(self.mg, self.per, self.per_n)
         if rate is not None and limit is not None:
@@ -286,18 +367,22 @@ class LabValue(Predicate):
     """
 
     kind: Literal["lab_value"] = "lab_value"
-    analyte: str
+    analyte: NonEmptyStr
     op: LabOp
     value: float
-    unit: str | None = None
+    unit: NonEmptyStr | None = None
 
     def check(self, case: "Case") -> Verdict:
         if case.lab_values is None:
             return None
-        for name, measured in case.lab_values.items():
-            if match.contains([name], [self.analyte]):
-                return match.OPS[self.op](measured, self.value)
-        return None  # the request names lab values but not this one
+        # The closest key, not the first one. Two keys can both match loosely --
+        # "NT-proBNP" and "proBNP" against an analyte of "BNP" -- and taking
+        # whichever came first made the verdict depend on dict order.
+        hits = [(n, v) for n, v in case.lab_values.items() if match.contains([n], [self.analyte])]
+        if not hits:
+            return None  # the request names lab values but not this one
+        _, measured = min(hits, key=lambda kv: abs(len(kv[0]) - len(self.analyte)))
+        return match.OPS[self.op](measured, self.value)
 
 
 class AllOf(BaseModel):
@@ -373,7 +458,9 @@ class Limitatio(BaseModel):
 
 
 class PriorTherapyRecord(BaseModel):
-    name: str
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    name: NonEmptyStr
     outcome: Outcome = "either"
 
 
@@ -385,19 +472,24 @@ class Case(BaseModel):
     # rather than being refused. Reject it at the edge instead.
     model_config = ConfigDict(allow_inf_nan=False)
 
-    age_years: float | None = None
-    diagnosis: list[str] | None = None
-    severity: str | None = None
+    age_years: float | None = Field(default=None, ge=0)
+    diagnosis: list[NonEmptyStr] | None = None
+    severity: NonEmptyStr | None = None
     line_of_therapy: int | None = None
     prior_therapies: list[PriorTherapyRecord] | None = None
     # None means the request is silent; [] means explicitly no partner, which is
     # a violation rather than a gap. Same distinction for the two lists above.
-    combination_partners: list[str] | None = None
-    prescriber_specialty: str | None = None
-    risk_profile: str | None = None
-    planned_dose_mg: float | None = None
+    combination_partners: list[NonEmptyStr] | None = None
+    prescriber_specialty: NonEmptyStr | None = None
+    # Where the prescription is written. `PrescriberSpecialty.institution` has
+    # been in the schema, in the prompt and in the annotations from the start
+    # and nothing ever read it, so a clause restricting a drug to university
+    # centres evaluated as the specialty test alone.
+    institution: NonEmptyStr | None = None
+    risk_profile: NonEmptyStr | None = None
+    planned_dose_mg: float | None = Field(default=None, ge=0)
     planned_dose_per: DosePer | None = None
     planned_dose_per_n: int = 1
     # analyte -> measured value, in the unit the Limitatio states. None means
     # the request is silent, which reads as unknown rather than false.
-    lab_values: dict[str, float] | None = None
+    lab_values: dict[NonEmptyStr, float] | None = None

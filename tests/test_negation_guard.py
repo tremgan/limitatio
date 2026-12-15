@@ -14,7 +14,7 @@ schema has to be what refuses it.
 
 import pytest
 from limitatio_compile.compiler import negate
-from limitatio_core.schema import PriorTherapy
+from limitatio_core.schema import Age, PrescriberSpecialty, PriorTherapy
 from pydantic import ValidationError
 
 # All three are real Apertus-70B answers from the dx run, and all three came
@@ -60,31 +60,47 @@ def test_the_guard_still_leaves_an_unnegated_clause_alone():
     assert out[0].negated is False, "negating this would forbid a therapy the text requires"
 
 
-def test_the_bound_is_now_after_the_answer_not_during_it():
-    """What merging the two kinds cost, recorded rather than hidden.
+def test_the_grammar_carries_every_bound_that_is_not_cross_field():
+    """What the model is decoded against has to carry the constraint, or it only
+    applies after the answer is already written.
 
-    `any_of` used to carry `Field(min_length=1)`, which `model_json_schema`
-    turns into `minItems: 1`, so the grammar the model decodes against made an
-    empty list unreachable. A count-only prior therapy has to be expressible --
-    "mindestens zwei Therapien" names no drug -- so the bound became a
-    conditional validator, and JSON Schema cannot express a conditional over
-    two fields in a way these backends honour. It is therefore enforced *after*
-    the answer: Pydantic AI feeds the validation error back and retries,
-    `remote` drops the object and counts it as a reject. Both are weaker than
-    unrepresentable, which is the project's own standard, and this is the one
-    thing the merge made worse.
+    Field-level bounds survive into `model_json_schema` and therefore into the
+    tool schema Pydantic AI sends. Cross-field rules do not: JSON Schema cannot
+    say "any_of may be empty only when a count is set" in a form these backends
+    honour, so those three stay validators, enforced by a reject on `remote` and
+    by a retry in the agent. Asserted per field so a tightening that silently
+    fails to reach the model shows up here.
     """
     import json
 
     from limitatio_compile.compiler import llm
 
-    defs = json.dumps(llm.SCHEMA)
-    assert "min_count" in defs, "the grammar no longer offers the count the merge added"
-    assert "minItems" not in defs, (
-        "a grammar bound is back on any_of -- if that is deliberate, this test and the "
-        "validator in schema.PriorTherapy are now saying different things"
-    )
+    defs = llm.SCHEMA["$defs"]
 
+    def spec(model, field):
+        return json.dumps(defs[model]["properties"][field])
+
+    assert '"minItems": 1' in spec("Diagnosis", "any_of")
+    assert '"minItems": 1' in spec("RiskProfile", "any_of")
+    assert '"minLength": 1' in spec("Diagnosis", "any_of")
+    assert '"minLength": 1' in spec("CombinationPartner", "partner")
+    assert '"minLength": 1' in spec("Severity", "level")
+    assert '"minLength": 1' in spec("LabValue", "analyte")
+    assert '"minLength": 1' in spec("PriorTherapy", "any_of")
+    assert '"exclusiveMinimum": 0' in spec("DoseCeiling", "mg")
+    assert '"minimum": 1' in spec("DoseCeiling", "per_n")
+    for model in defs:
+        assert '"minLength": 1' in spec(model, "span"), model
+
+    # The three that cannot be shaped, each enforced by a validator instead.
+    for kw in ({"any_of": [], "negated": True},
+               {"any_of": [], "min_count": 1, "max_count": 0}):
+        with pytest.raises(ValidationError):
+            PriorTherapy(span=FORBIDDEN[0], **kw)
+    with pytest.raises(ValidationError):
+        PrescriberSpecialty(span="nur in Universitätszentren", any_of=[], institution=None)
+    with pytest.raises(ValidationError):
+        Age(span="ab 18 bis 10 Jahren", min_years=18, max_years=10)
 
 def test_crossed_count_bounds_are_unrepresentable():
     """The 70B wrote min_count 1 with max_count 0 for "ab der ersten Linie" and

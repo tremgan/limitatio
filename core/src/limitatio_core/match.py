@@ -6,6 +6,7 @@ own their decisions and call in here for the lexical and vocabulary work, while
 """
 
 from limitatio_core.atc import default as atc
+from limitatio_core.vocab import grades
 
 OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b,
        ">": lambda a, b: a > b, ">=": lambda a, b: a >= b,
@@ -46,20 +47,28 @@ def by_code(recorded: list[str], concepts: list[str]) -> bool:
     )
 
 
-def within(got: str, want: str) -> bool:
+def within(got: str, want: str) -> bool | None:
     """Is a canonical grade inside the required range?
 
     "NYHA:II" against "NYHA:I-II" is satisfied; against "NYHA:III-IV" it is
     not. Different scales never compare: NYHA II says nothing about ECOG.
+
+    None when either side named a scale and no grade: "NYHA" against "NYHA" is
+    two statements that a scale applies, not an agreement about a patient, and
+    string equality used to read that as satisfied.
     """
     (gs, _, gg), (ws, _, wg) = got.partition(":"), want.partition(":")
     if gs != ws:
         return False
-    order = ["0", "1", "2", "3", "4", "5", "A", "B", "C", "I", "II", "III", "IV", "V"]
+    if not gg or not wg:
+        return None
+    order = grades(ws)
     lo, hi = (wg.split("-") + [wg.split("-")[-1]])[:2]
     try:
         return order.index(lo) <= order.index(gg.split("-")[0]) <= order.index(hi)
     except ValueError:
+        # A grade the scale does not list. Equality is the only safe reading,
+        # since an unknown grade has no position to compare.
         return gg == wg
 
 
