@@ -84,3 +84,12 @@ def test_the_bound_is_now_after_the_answer_not_during_it():
         "a grammar bound is back on any_of -- if that is deliberate, this test and the "
         "validator in schema.PriorTherapy are now saying different things"
     )
+
+
+def test_crossed_count_bounds_are_unrepresentable():
+    """The 70B wrote min_count 1 with max_count 0 for "ab der ersten Linie" and
+    for "1L" on the first run after the merge, three objects in one run. No case
+    can satisfy that, so the block is refused whatever the patient looks like."""
+    with pytest.raises(ValidationError):
+        PriorTherapy(span="ab der ersten Linie", any_of=[], min_count=1, max_count=0)
+    PriorTherapy(span="als Zweitlinientherapie", any_of=[], min_count=1, max_count=1)

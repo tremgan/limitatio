@@ -139,6 +139,12 @@ class PriorTherapy(Predicate):
             raise ValueError("prior_therapy names a therapy, bounds a count, or both")
         if self.negated and not self.any_of:
             raise ValueError("a negated prior_therapy must name what is forbidden")
+        # The 70B wrote min_count 1 with max_count 0 for "ab der ersten Linie"
+        # and for "1L" on the first run after the merge: no case can satisfy it,
+        # so the block is refused whatever the patient looks like.
+        if (self.min_count is not None and self.max_count is not None
+                and self.min_count > self.max_count):
+            raise ValueError("prior_therapy count bounds cross, so nothing can satisfy it")
         return self
 
     def _count(self, case: "Case") -> Verdict:
