@@ -104,7 +104,22 @@ def test_prior_therapy_matches_in_both_directions():
     )
     terse = Case(prior_therapies=[PriorTherapyRecord(name="zielgerichteter Therapie gegen VEGF")])
     assert evaluate(cond, terse) is True
-    assert evaluate(cond, Case(prior_therapies=[PriorTherapyRecord(name="Sunitinib")])) is False
+
+
+def test_the_vocabulary_connects_a_drug_to_the_class_the_text_names():
+    """"Sunitinib" and "zielgerichtete Therapie gegen VEGF" share no characters,
+    so no string rule can connect them and the lexical evaluator refused a true
+    request. The class entry resolves both sides to codes and L01EX01 is inside
+    it, which is the whole point of carrying ATC rather than matching text."""
+    from limitatio_core.schema import PriorTherapy, PriorTherapyRecord
+
+    cond = PriorTherapy(
+        span="nach vorangegangener zielgerichteter Therapie gegen VEGF",
+        any_of=["zielgerichteter Therapie gegen VEGF (vaskularer endothelialer Wachstumsfaktor)"],
+    )
+    assert evaluate(cond, Case(prior_therapies=[PriorTherapyRecord(name="Sunitinib")])) is True
+    unrelated = Case(prior_therapies=[PriorTherapyRecord(name="Metformin")])
+    assert evaluate(cond, unrelated) is False, "a drug outside the class is not a match"
 
 
 def test_a_negated_condition_inverts_but_keeps_unknown_unknown():
@@ -130,9 +145,33 @@ def test_a_negated_condition_inverts_but_keeps_unknown_unknown():
 
 
 def test_a_negated_concept_cannot_be_satisfied_by_a_lexical_miss():
-    """The dangerous direction. "Ohne Therapie mit Checkpoint-Inhibitoren" against
-    a case naming pembrolizumab must not read as satisfied just because the two
-    strings share no characters. Only an explicitly empty list proves absence."""
+    """The dangerous direction. A case naming a drug the vocabulary cannot place
+    inside the forbidden class must not read as satisfied just because the two
+    strings share no characters. Only an explicitly empty list proves absence.
+
+    The concept here is deliberately one no vocabulary resolves: once
+    "Checkpoint-Inhibitoren" against pembrolizumab became decidable through ATC
+    this test needed a pair that is still open, because that is the case the
+    guard exists for."""
+    from limitatio_core.schema import PriorTherapy, PriorTherapyRecord
+
+    forbidden = PriorTherapy(
+        span="Ohne vorgängige Therapie mit einem Hedgehog-Signalweg-Inhibitor",
+        any_of=["Hedgehog-Signalweg-Inhibitor"],
+        negated=True,
+    )
+    unresolvable = Case(prior_therapies=[PriorTherapyRecord(name="Vismodegib")])
+
+    assert evaluate(forbidden, unresolvable) is None
+    assert report(forbidden, unresolvable)["missing"] == [forbidden.span]
+    assert evaluate(forbidden, Case(prior_therapies=[])) is True
+    assert evaluate(forbidden, Case(prior_therapies=[PriorTherapyRecord(name="Hedgehog-Signalweg-Inhibitor")])) is False
+
+
+def test_a_negated_class_the_vocabulary_resolves_is_decided_not_abstained():
+    """The other half of the same guard: when ATC *can* place the drug inside
+    the forbidden class, abstaining would be the wrong answer. Pembrolizumab is
+    L01FF02 and Checkpoint-Inhibitoren is L01FF, so the exclusion fires."""
     from limitatio_core.schema import PriorTherapy, PriorTherapyRecord
 
     forbidden = PriorTherapy(
@@ -140,12 +179,9 @@ def test_a_negated_concept_cannot_be_satisfied_by_a_lexical_miss():
         any_of=["Checkpoint-Inhibitoren"],
         negated=True,
     )
-    unresolvable = Case(prior_therapies=[PriorTherapyRecord(name="Pembrolizumab")])
-
-    assert evaluate(forbidden, unresolvable) is None
-    assert report(forbidden, unresolvable)["missing"] == [forbidden.span]
-    assert evaluate(forbidden, Case(prior_therapies=[])) is True
-    assert evaluate(forbidden, Case(prior_therapies=[PriorTherapyRecord(name="Checkpoint-Inhibitoren")])) is False
+    had_one = Case(prior_therapies=[PriorTherapyRecord(name="Pembrolizumab")])
+    assert evaluate(forbidden, had_one) is False
+    assert report(forbidden, had_one)["violated"] == [forbidden.span]
 
 
 def test_a_negated_scalar_still_decides_because_the_comparison_settles_it():

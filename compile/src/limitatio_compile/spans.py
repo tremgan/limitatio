@@ -2,7 +2,7 @@
 
 import re
 
-from limitatio_core.schema import Node, conditions
+from limitatio_core.schema import Node, predicates
 
 
 def norm(s: str) -> str:
@@ -18,7 +18,7 @@ def verify(node: Node, text: str) -> list[str]:
     compile should be rejected rather than repaired.
     """
     hay = norm(text)
-    return [cond.span for cond in conditions(node) if norm(cond.span) not in hay]
+    return [cond.span for cond in predicates(node) if norm(cond.span) not in hay]
 
 
 # Kinds whose value is quoted from the text rather than inferred from it. "40 mg"
@@ -49,7 +49,7 @@ def unsupported(node: Node, _text: str = "") -> list[str]:
     invented.
     """
     bad = []
-    for cond in conditions(node):
+    for cond in predicates(node):
         field = QUOTED.get(cond.kind)
         if field is None:
             continue
@@ -68,7 +68,7 @@ def vacuous(node: Node, _text: str = "") -> list[str]:
     """
     return [
         f"{c.kind} cites nothing: {c.span!r}"
-        for c in conditions(node)
+        for c in predicates(node)
         if EMPTY.match(c.span)
     ]
 
@@ -102,7 +102,7 @@ def coverage(node: Node, text: str) -> float:
     if not hay:
         return 0.0
     claimed = bytearray(len(hay))
-    for cond in conditions(node):
+    for cond in predicates(node):
         needle = norm(cond.span)
         start = 0
         while needle and (i := hay.find(needle, start)) != -1:

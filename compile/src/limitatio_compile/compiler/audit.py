@@ -12,7 +12,7 @@ import argparse
 import json
 import pathlib
 
-from . import dedupe, graded, llm, negate, split_partners
+from . import dedupe, graded, llm, named_therapy, negate, split_partners
 
 GOLD = pathlib.Path("eval/gold.json")
 
@@ -37,6 +37,8 @@ def stages(conds: list) -> dict:
     out["after_graded"] = _dump(seen)
     seen = dedupe(seen)
     out["after_dedupe"] = _dump(seen)
+    seen = named_therapy(seen)
+    out["after_named_therapy"] = _dump(seen)
     return out
 
 

@@ -7,10 +7,10 @@ that approves a case the text refuses.
 from typing import Annotated
 
 from limitatio_compile.compiler import negate
-from limitatio_core.schema import AnyCondition
+from limitatio_core.schema import AnyPredicate
 from pydantic import Field, TypeAdapter
 
-LEAF = TypeAdapter(Annotated[AnyCondition, Field(discriminator="kind")])
+LEAF = TypeAdapter(Annotated[AnyPredicate, Field(discriminator="kind")])
 
 
 def one(**kw):

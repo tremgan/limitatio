@@ -34,6 +34,15 @@ def test_an_empty_any_of_is_unrepresentable():
         PriorTherapy(span=FORBIDDEN[0], any_of=[], outcome="either")
 
 
+def test_a_count_does_not_let_a_negated_clause_name_nothing():
+    """Merging the line of therapy in made `any_of` optional, so the bound had
+    to become conditional: a count may carry the claim, but never under
+    negation, which is the case the guard exists for."""
+    PriorTherapy(span="mindestens zwei Therapien", any_of=[], min_count=2)  # fine
+    with pytest.raises(ValidationError):
+        PriorTherapy(span=FORBIDDEN[0], any_of=[], min_count=2, negated=True)
+
+
 @pytest.mark.parametrize(("span", "concept"), list(zip(FORBIDDEN, NAMED, strict=True)))
 def test_a_named_concept_lets_the_guard_fire(span, concept):
     """With the concept present the cue has something to scope over, and the
@@ -51,12 +60,27 @@ def test_the_guard_still_leaves_an_unnegated_clause_alone():
     assert out[0].negated is False, "negating this would forbid a therapy the text requires"
 
 
-def test_the_constrained_schema_carries_the_bound():
-    """What the model is decoded against has to carry it, or the constraint
-    only applies after the answer is already written."""
+def test_the_bound_is_now_after_the_answer_not_during_it():
+    """What merging the two kinds cost, recorded rather than hidden.
+
+    `any_of` used to carry `Field(min_length=1)`, which `model_json_schema`
+    turns into `minItems: 1`, so the grammar the model decodes against made an
+    empty list unreachable. A count-only prior therapy has to be expressible --
+    "mindestens zwei Therapien" names no drug -- so the bound became a
+    conditional validator, and JSON Schema cannot express a conditional over
+    two fields in a way these backends honour. It is therefore enforced *after*
+    the answer: Pydantic AI feeds the validation error back and retries,
+    `remote` drops the object and counts it as a reject. Both are weaker than
+    unrepresentable, which is the project's own standard, and this is the one
+    thing the merge made worse.
+    """
     import json
 
     from limitatio_compile.compiler import llm
 
     defs = json.dumps(llm.SCHEMA)
-    assert "minItems" in defs, "the output schema does not bound any_of"
+    assert "min_count" in defs, "the grammar no longer offers the count the merge added"
+    assert "minItems" not in defs, (
+        "a grammar bound is back on any_of -- if that is deliberate, this test and the "
+        "validator in schema.PriorTherapy are now saying different things"
+    )

@@ -164,3 +164,46 @@ def dedupe(conds: list) -> list:
         seen.add(key)
         out.append(c)
     return out
+
+
+def named_therapy(conds: list) -> list:
+    """Drop a `prior_therapy` whose named concepts are not therapies.
+
+    The counterpart of `graded`, for the kind with the widest open value space.
+    `any_of` is free text, so any sentence about treatment history fits it, and
+    over three runs it produced 108 predictions that touched no annotated
+    condition against 15 annotated: outcome fragments (`unzulänglich`, `nicht
+    vertragen wurde`), response definitions (`full responders`), the enum's own
+    values (`failed`, `intolerant`), and the organs out of Soliris's transplant
+    exclusion (`Knochenmark`, `Leber`, `Lunge`, `Herz`). None of them is a drug
+    and none of them was a linking failure: the field accepted them because
+    nothing said it could not.
+
+    Two asymmetries, both deliberate. A negated condition is never dropped,
+    because losing an exclusion is a silent approval while keeping an
+    unresolvable one costs an `unknown` -- the same trade `_certainly_absent`
+    makes at evaluation time. And a count bound survives on its own, because
+    "mindestens zwei Therapien" names no drug and still states a requirement.
+
+    Without a vocabulary this does nothing rather than dropping everything: the
+    guard is only as good as the index behind it, and an absent index would
+    otherwise delete every therapy in the corpus.
+    """
+    from limitatio_core.atc import default as atc
+
+    v = atc()
+    if v is None:
+        return conds
+    out = []
+    for c in conds:
+        names = getattr(c, "any_of", None) if getattr(c, "kind", None) == "prior_therapy" else None
+        if not names or c.negated:
+            out.append(c)
+            continue
+        kept = [x for x in names if v.known(x)]
+        if kept:
+            out.append(c if len(kept) == len(names) else c.model_copy(update={"any_of": kept}))
+        elif c.min_count is not None or c.max_count is not None:
+            # The names were not therapies, but the count still is a claim.
+            out.append(c.model_copy(update={"any_of": []}))
+    return out

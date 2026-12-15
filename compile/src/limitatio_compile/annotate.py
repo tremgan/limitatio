@@ -23,7 +23,7 @@ GOLD = pathlib.Path("eval/gold.json")
 #: docs/condition-vocabulary.svg mean the same thing.
 COLOR = {
     "diagnosis": "#2563EB", "combination_partner": "#EA580C", "age": "#7C3AED",
-    "line_of_therapy": "#E11D48", "prior_therapy": "#059669", "severity": "#DC2626",
+    "prior_therapy": "#059669", "severity": "#DC2626",
     "dose_ceiling": "#C026D3", "risk_profile": "#0891B2", "lab_value": "#4F46E5",
     "prescriber_specialty": "#0D9488",
 }
@@ -33,7 +33,7 @@ FIELDS = {
     "any_of": "diagnosis,prior_therapy,prescriber_specialty,risk_profile",
     "min_years": "age", "max_years": "age",
     "level": "severity",
-    "min_line": "line_of_therapy", "max_line": "line_of_therapy",
+    "min_count": "prior_therapy", "max_count": "prior_therapy",
     "partner": "combination_partner",
     "mg": "dose_ceiling", "per_n": "dose_ceiling",
     "analyte": "lab_value", "value": "lab_value", "unit": "lab_value",

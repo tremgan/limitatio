@@ -15,11 +15,14 @@ physician, before they spend five hours writing a cost-coverage request under
 Art. 71a-d KVV, whether they need to file one at all and what it has to
 contain.[^legal]
 
+**Live:**
+<https://limitatio.ashycliff-ae61fd0b.francecentral.azurecontainerapps.io>
+
 ## The vocabulary
 
-Ten condition kinds, and they are the whole contract: a compiler may say nothing
-else. One real block below, each compiled condition tinted in the colour of its
-kind, with the five kinds this block does not use greyed out.
+Nine condition kinds. A compiler may emit nothing else. One real block below,
+each compiled condition tinted in the colour of its kind, with the kinds this
+block does not use greyed out.
 
 ![A Spezialitätenliste limitation block with every compiled condition highlighted in the colour of its kind, and a legend giving each kind's meaning and decoded value](docs/condition-vocabulary.svg)
 
@@ -28,10 +31,10 @@ kind, with the five kinds this block does not use greyed out.
 not a literal substring rejects the whole compile. It is the hallucination
 guard, the label-free recall measure and the citation a physician checks.
 
-**Two stacked rules are two conditions reading the same words differently.**
-"mindestens zwei Therapien" is a `line_of_therapy` — at least two treatments
-before this, so third line — and the opening of a `prior_therapy` naming which
-drugs and demanding they failed. Neither reading contains the other.
+**`line_of_therapy` was merged into `prior_therapy`.** Only 5 of 14 annotated
+line spans name a line; the other 9 count previous treatments, and 14 of the 15
+cross-kind disagreements in the corpus were one of those nine. A line is a count
+plus one, so one kind carries the drugs and the bound together.
 
 **A kind is not a tag, it is a decode.** `erwachsenen Patienten` becomes
 `min_years 18`; `395 mg alle 3 Wochen` becomes a rate the evaluator compares a
@@ -66,10 +69,13 @@ over the 47 blocks that carry one.
 ```
                           det F1              exact F1          safe
 rules                    40.6 [30.6, 49.5]   40.6 [30.6, 49.5]    0%
-Apertus-8B  per clause    45.9 [38.5, 53.8]   33.2 [25.9, 40.8]   26%
-Apertus-70B + diagnosis   61.4 [54.1, 70.0]   52.3 [43.5, 61.9]   49%
-  unioned with the rules  63.2 [55.3, 72.2]   55.7 [45.7, 66.5]   47%
-  through Pydantic AI     58.5 [52.5, 65.7]   49.2 [42.0, 57.4]   55%
+Apertus-8B  per clause    48.0 [40.4, 56.0]   34.7 [27.4, 42.3]   26%
+Apertus-70B + diagnosis   63.6 [56.3, 72.2]   52.3 [43.5, 61.9]   49%
+  unioned with the rules  65.5 [57.4, 74.5]   55.7 [45.7, 66.5]   49%
+  through Pydantic AI     61.5 [55.2, 69.0]   49.2 [42.0, 57.4]   57%
+  + the therapy vocabulary
+    union                 69.2 [61.9, 77.2]   60.4 [51.2, 70.0]   45%
+    Pydantic AI           64.9 [59.3, 71.3]   54.0 [47.6, 61.1]   51%
 ```
 
 Intervals are a cluster bootstrap over blocks. Two compilers are compared with a
@@ -118,9 +124,9 @@ block, per-condition recall compounds.
 |---|---|---|---|
 | **Drafting aid** (the goal) | **≥ 90%** | **≥ 70%** | Surfaces the clauses and the missing facts; never asserts coverage. ~75% of blocks complete, so a reviewer verifies a list instead of re-reading the prose. |
 | **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and where a drafting aid would become a medical device. |
-| **Today** (highest recall) | 79.2% [72.4, 85.6] | 46.3% [40.0, 55.0] | 55% of blocks complete. Against unreviewed annotations. |
+| **Today** (highest recall) | 78.5% [70.9, 85.9] | 55.4% [49.1, 63.4] | 51% of blocks complete. Against unreviewed annotations. |
 
-Recall is the binding constraint: about 11 points short, against 24 for
+Recall is the binding constraint: about 11 points short, against 15 for
 precision, but a missed condition is the error that costs coverage and an extra
 one costs a line of paperwork.
 

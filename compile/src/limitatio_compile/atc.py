@@ -17,6 +17,19 @@ from limitatio_core.paths import data_dir
 from . import pull
 
 
+def _stem(w: str) -> str:
+    """"Pembrolizumabum" -> "Pembrolizumab", "Fludarabini" -> "Fludarabin"."""
+    low = w.lower()
+    if low.endswith("um") and len(w) > 8:
+        return w[:-2]
+    # The genitive, which is what a salt form leaves behind: the SL lists
+    # "Fludarabini phosphas", never "Fludarabin", so the bare INN a physician
+    # writes was absent from the index for every substance dispensed as a salt.
+    if low.endswith("i") and len(w) > 8:
+        return w[:-1]
+    return w
+
+
 def delatinise(name: str) -> str:
     """"Pembrolizumabum" -> "Pembrolizumab".
 
@@ -26,11 +39,26 @@ def delatinise(name: str) -> str:
     "Insulinum glarginum" is two of them. Four characters minimum, which keeps
     the ending on short words like Natrium where stripping would be wrong.
     """
-    out = []
-    for w in name.split():
-        stem = w[:-2] if w.lower().endswith("um") and len(w) > 8 else w
-        out.append(stem)
-    return " ".join(out)
+    return " ".join(_stem(w) for w in name.split())
+
+
+def forms(name: str) -> set[str]:
+    """Every spelling of a substance worth indexing.
+
+    The head word alone as well as the whole phrase, because a salt or ester is
+    two words in the SL and one word in a clinical record: "Irinotecani
+    hydrochloridum trihydricum" is what the list says and "Irinotecan" is what
+    the request says. Only when the head is long enough to be a substance name
+    rather than "Acidum" or "Natrii".
+    """
+    name = name.strip()
+    out = {name, delatinise(name)}
+    head = name.split()
+    if len(head) > 1:
+        stem = _stem(head[0])
+        if len(stem) >= 7:
+            out.add(stem)
+    return {o for o in out if o}
 
 
 def build(items: list[dict]) -> dict[str, list[str]]:
@@ -44,7 +72,7 @@ def build(items: list[dict]) -> dict[str, list[str]]:
             for ing in mp.get("ingredients") or []:
                 names.append(ing.get("substance") or "")
         for n in names:
-            for variant in {n.strip(), delatinise(n.strip())}:
+            for variant in forms(n):
                 if fold(variant):
                     index.setdefault(variant, set()).add(code)
     return {k: sorted(v) for k, v in sorted(index.items())}

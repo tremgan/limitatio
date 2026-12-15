@@ -1,19 +1,27 @@
-"""Condition types, the patient case, and the compiled Limitatio container.
+"""Predicate types, the patient case, and the compiled Limitatio container.
 
-Condition kinds are the ones the real SL texts actually use. Every condition carries the
+Predicate kinds are the ones the real SL texts actually use. Every predicate carries the
 verbatim span it was compiled from, which is what spans.py checks.
 """
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from limitatio_core import match
+from limitatio_core.vocab import severity as canon_severity
+from limitatio_core.vocab import specialty as canon_specialty
+
+# True = the case satisfies the clause, False = it violates it, None = the case
+# is silent, so the request is incomplete on this point.
+Verdict = bool | None
 
 DosePer = Literal["day", "week", "month", "administration"]
 LabOp = Literal["<", "<=", ">", ">=", "=="]
 Outcome = Literal["failed", "intolerant", "either", "no_progression"]
 
 
-class Condition(BaseModel):
+class Predicate(BaseModel):
     span: str  # verbatim substring of the Limitatio text
     # "Keine vorherige systemische Behandlung", "Ohne Therapie mit
     # Checkpoint-Inhibitoren". A flag rather than a Not node, because the texts
@@ -21,37 +29,95 @@ class Condition(BaseModel):
     # would put a cyclic $ref in the schema the model is constrained to.
     negated: bool = False
 
+    def check(self, case: "Case") -> Verdict:
+        """Does this case satisfy the clause? Each kind answers for itself.
 
-class Diagnosis(Condition):
+        The decision lives next to the fields it reads and the validator that
+        constrains them, because they are one definition: adding a kind should
+        be one class, not an edit in the schema and another in a dispatch chain
+        somewhere else that silently keeps working when you forget it.
+        """
+        raise NotImplementedError(f"{type(self).__name__} decides nothing")
+
+    def absence_is_certain(self, case: "Case") -> bool:
+        """Whether a False from `check` means the thing is really not there.
+
+        For a scalar the comparison settles it, so the default is yes. A kind
+        reading a list of free-text concepts says no: a non-empty list may name
+        the drug by a term the lexical match cannot connect to the Limitatio's
+        class name, and under negation that would turn a miss into a silent
+        approval. Only an explicitly empty list is evidence of absence.
+        """
+        return True
+
+
+class Diagnosis(Predicate):
     kind: Literal["diagnosis"] = "diagnosis"
     any_of: list[str]  # free text concepts, linked downstream
 
+    def check(self, case: "Case") -> Verdict:
+        return None if case.diagnosis is None else match.contains(case.diagnosis, self.any_of)
 
-class Age(Condition):
+    def absence_is_certain(self, case: "Case") -> bool:
+        return case.diagnosis == []
+
+
+class Age(Predicate):
     kind: Literal["age"] = "age"
     min_years: float | None = None
     max_years: float | None = None
 
+    def check(self, case: "Case") -> Verdict:
+        if case.age_years is None:
+            return None
+        if self.min_years is not None and case.age_years < self.min_years:
+            return False
+        return not (self.max_years is not None and case.age_years > self.max_years)
 
-class Severity(Condition):
+
+class Severity(Predicate):
     kind: Literal["severity"] = "severity"
     level: str
 
+    def check(self, case: "Case") -> Verdict:
+        if case.severity is None:
+            return None
+        # "NYHA III und IV" and "NYHA-Klasse III-IV" are the same requirement
+        # written two ways; a substring test says they are not.
+        want, got = canon_severity(self.level), canon_severity(case.severity)
+        if want and got:
+            return match.within(got, want)
+        return self.level.lower() in case.severity.lower()
 
-class LineOfTherapy(Condition):
-    kind: Literal["line_of_therapy"] = "line_of_therapy"
-    min_line: int | None = None
-    max_line: int | None = None
 
+class PriorTherapy(Predicate):
+    """What came before this prescription: which treatments, and how many.
 
-class PriorTherapy(Condition):
+    One kind rather than two. `line_of_therapy` was separate until it was
+    measured: of 14 annotated line spans only 5 name a line ("Erstlinien-",
+    "2L+", "second-line"); the other 9 state a count of previous treatments
+    ("mindestens eine vorangegangene Therapie erhalten haben", "bisher
+    unbehandelten Patienten"), and over three runs 14 of the 15 cross-kind
+    confusions in the whole corpus were a model reading one of those nine as a
+    prior_therapy while the annotator read it as a line. Two kinds that encode
+    the same claim are not two readings, they are one kind with two names, and
+    the overlap cost precision in both.
+
+    A line is a count plus one: first line means nothing came before, so
+    `min_count=0, max_count=0`; "ab der zweiten Linie" is `min_count=1`.
+    """
+
     kind: Literal["prior_therapy"] = "prior_therapy"
-    # At least one, because an empty list silently disables the negation guard
-    # and inverts the clause. `compiler.negate` sets the flag by checking that a
-    # German cue precedes the concept it scopes over; with no concept there is
-    # nothing to scope over, so it leaves `negated` false and the predicate ends
-    # up *requiring* the therapy the text forbids. Measured on the annotated
-    # set, every one of the three polarity failures had `any_of: []`:
+    # Named therapies, and `min_count`/`max_count` how many came before.
+    #
+    # `any_of` may be empty only when a count bound carries the claim, and
+    # never when the condition is negated, because an empty list silently
+    # disables the negation guard and inverts the clause. `compiler.negate`
+    # sets the flag by checking that a German cue precedes the concept it
+    # scopes over; with no concept there is nothing to scope over, so it leaves
+    # `negated` false and the predicate ends up *requiring* the therapy the
+    # text forbids. Measured on the annotated set, every one of the three
+    # polarity failures had `any_of: []`:
     #
     #     Es hat keine vorangehende Behandlung mit PARP-Inhibitoren stattgefunden
     #     -> prior_therapy any_of=[] negated=false
@@ -59,30 +125,106 @@ class PriorTherapy(Condition):
     # which is a silent approval, the one error the whole design exists to
     # avoid. Nothing downstream could catch it: the span is verbatim, so
     # `spans.verify` passes, and it is a real sentence, so `spans.vacuous` does
-    # too. Constraining the schema makes the empty list unreachable for a
-    # model decoding against it, rather than asking the prompt for one more
-    # thing it might ignore.
-    any_of: list[str] = Field(min_length=1)
+    # too. Constraining the schema makes that unreachable for a model decoding
+    # against it, rather than asking the prompt for one more thing it might
+    # ignore.
+    any_of: list[str] = []
+    min_count: int | None = None
+    max_count: int | None = None
     outcome: Outcome = "either"
 
+    @model_validator(mode="after")
+    def _carries_a_claim(self) -> "PriorTherapy":
+        if not self.any_of and self.min_count is None and self.max_count is None:
+            raise ValueError("prior_therapy names a therapy, bounds a count, or both")
+        if self.negated and not self.any_of:
+            raise ValueError("a negated prior_therapy must name what is forbidden")
+        return self
 
-class CombinationPartner(Condition):
+    def _count(self, case: "Case") -> Verdict:
+        """How many treatments came before, against this condition's bounds.
+
+        Two case fields can answer it and they disagree in kind, not in fact: a
+        request that states "2L+" says the line directly, while one that lists
+        the therapies says it by length. The line is preferred because it is
+        what the prose and the request both use, and because a therapy list is
+        routinely incomplete -- a short list would understate the count and
+        refuse a case the text allows. Line n means n-1 treatments before.
+        """
+        if case.line_of_therapy is not None:
+            n = case.line_of_therapy - 1
+        elif case.prior_therapies is not None:
+            n = len(case.prior_therapies)
+        else:
+            return None
+        if self.min_count is not None and n < self.min_count:
+            return False
+        return not (self.max_count is not None and n > self.max_count)
+
+    def check(self, case: "Case") -> Verdict:
+        if self.min_count is not None or self.max_count is not None:
+            v = self._count(case)
+            # A count that fails settles it; one that passes still has to clear
+            # the names, when the condition carries both.
+            if v is not True:
+                return v
+            if not self.any_of:
+                return True
+        if case.prior_therapies is None:
+            return None
+        usable = [
+            p for p in case.prior_therapies
+            if self.outcome in ("either", p.outcome) or p.outcome == "either"
+        ]
+        if any(match.contains([p.name], self.any_of) for p in usable):
+            return True
+        return match.by_code([p.name for p in usable], self.any_of)
+
+    def absence_is_certain(self, case: "Case") -> bool:
+        return case.prior_therapies == []
+
+
+class CombinationPartner(Predicate):
     kind: Literal["combination_partner"] = "combination_partner"
     partner: str
 
+    def check(self, case: "Case") -> Verdict:
+        if case.combination_partners is None:
+            return None
+        if match.contains(case.combination_partners, [self.partner]):
+            return True
+        return match.by_code(case.combination_partners, [self.partner])
 
-class PrescriberSpecialty(Condition):
+    def absence_is_certain(self, case: "Case") -> bool:
+        return case.combination_partners == []
+
+
+class PrescriberSpecialty(Predicate):
     kind: Literal["prescriber_specialty"] = "prescriber_specialty"
     any_of: list[str]
     institution: str | None = None
 
+    def check(self, case: "Case") -> Verdict:
+        if case.prescriber_specialty is None:
+            return None
+        want = {t for v in self.any_of for t in canon_specialty(v)}
+        got = set(canon_specialty(case.prescriber_specialty))
+        if want and got:
+            return bool(want & got)
+        return match.contains([case.prescriber_specialty], self.any_of)
 
-class RiskProfile(Condition):
+
+class RiskProfile(Predicate):
     kind: Literal["risk_profile"] = "risk_profile"
     any_of: list[str]
 
+    def check(self, case: "Case") -> Verdict:
+        if case.risk_profile is None:
+            return None
+        return match.contains([case.risk_profile], self.any_of)
 
-class DoseCeiling(Condition):
+
+class DoseCeiling(Predicate):
     kind: Literal["dose_ceiling"] = "dose_ceiling"
     mg: float
     per: DosePer = "day"
@@ -91,8 +233,21 @@ class DoseCeiling(Condition):
     # expressible value is simply wrong rather than approximate.
     per_n: int = 1
 
+    def check(self, case: "Case") -> Verdict:
+        if case.planned_dose_mg is None:
+            return None
+        per = case.planned_dose_per or self.per
+        rate = match.per_day(case.planned_dose_mg, per, case.planned_dose_per_n)
+        limit = match.per_day(self.mg, self.per, self.per_n)
+        if rate is not None and limit is not None:
+            return rate <= limit
+        # One side is per-administration: only comparable to the same period.
+        if per != self.per or case.planned_dose_per_n != self.per_n:
+            return None
+        return case.planned_dose_mg <= self.mg
 
-class LabValue(Condition):
+
+class LabValue(Predicate):
     """A measured threshold: "Thrombozytenzahl < 150 x 10^9/l", "NT-proBNP >= 600pg/ml".
 
     Without this the texts' diagnostic criteria have nowhere to go and end up
@@ -106,6 +261,14 @@ class LabValue(Condition):
     value: float
     unit: str | None = None
 
+    def check(self, case: "Case") -> Verdict:
+        if case.lab_values is None:
+            return None
+        for name, measured in case.lab_values.items():
+            if match.contains([name], [self.analyte]):
+                return match.OPS[self.op](measured, self.value)
+        return None  # the request names lab values but not this one
+
 
 class AllOf(BaseModel):
     kind: Literal["all_of"] = "all_of"
@@ -117,11 +280,10 @@ class AnyOf(BaseModel):
     of: list["Node"]
 
 
-AnyCondition = (
+AnyPredicate = (
     Diagnosis
     | Age
     | Severity
-    | LineOfTherapy
     | PriorTherapy
     | CombinationPartner
     | PrescriberSpecialty
@@ -129,7 +291,7 @@ AnyCondition = (
     | DoseCeiling
     | LabValue
 )
-Node = Annotated[AnyCondition | AllOf | AnyOf, Field(discriminator="kind")]
+Node = Annotated[AnyPredicate | AllOf | AnyOf, Field(discriminator="kind")]
 
 AllOf.model_rebuild()
 AnyOf.model_rebuild()
@@ -139,10 +301,10 @@ AnyOf.model_rebuild()
 # a single clause. Add a Not node when a text negates a group.
 
 
-def conditions(node) -> list:
-    """Every condition under a node, left to right."""
+def predicates(node) -> list:
+    """Every predicate under a node, left to right."""
     if node.kind in ("all_of", "any_of"):
-        return [x for c in node.of for x in conditions(c)]
+        return [x for c in node.of for x in predicates(c)]
     return [node]
 
 

@@ -12,7 +12,7 @@ measured widths too, but only to decide where to break: if the metrics are off,
 or missing entirely on a machine with no system sans, the breaks move and the
 marks still land on exactly the right characters.
 
-Spans overlap -- "mindestens zwei Therapien" is a line_of_therapy inside a
+Spans overlap -- "mindestens zwei Therapien" is a prior_therapy count inside a
 longer prior_therapy -- and the overlap takes a neutral tint with one 2px rule
 per condition stacked beneath it. Splitting the tint in two horizontally was
 tried first and cut through the middle of the letters.
@@ -55,7 +55,6 @@ COLOR = {
     "diagnosis": "#2563EB",             # blue
     "combination_partner": "#EA580C",   # orange
     "age": "#7C3AED",                   # violet
-    "line_of_therapy": "#E11D48",       # rose
     "prior_therapy": "#059669",         # emerald
     "severity": "#DC2626",              # red
     "dose_ceiling": "#C026D3",          # fuchsia
@@ -67,7 +66,6 @@ LABEL = {
     "diagnosis": "Diagnosis",
     "age": "Age",
     "severity": "Severity",
-    "line_of_therapy": "Line of Therapy",
     "prior_therapy": "Prior Therapy",
     "combination_partner": "Combination Partner",
     "prescriber_specialty": "Prescriber Specialty",
@@ -79,7 +77,6 @@ MEANS = {
     "diagnosis": "the disease the drug is reimbursed for",
     "age": "an age bound, decoded to years",
     "severity": "a stated stage or grade, from a closed vocabulary",
-    "line_of_therapy": "which line of treatment this is",
     "prior_therapy": "a treatment required before this one, and its outcome",
     "combination_partner": "a drug this one must be given with",
     "prescriber_specialty": "who is allowed to prescribe it",
@@ -92,10 +89,12 @@ VALUE = {
     "age": lambda c: f"min_years {c.get('min_years')}"
                      + (f"   max_years {c['max_years']}" if c.get("max_years") else ""),
     "severity": lambda c: str(c.get("level")),
-    "line_of_therapy": lambda c: f"min_line {c.get('min_line')}"
-                                 + (f"   max_line {c['max_line']}" if c.get("max_line")
-                                    else "   no max"),
-    "prior_therapy": lambda c: " / ".join(c.get("any_of") or []) + f"   outcome {c.get('outcome')}",
+    "prior_therapy": lambda c: (" / ".join(c.get("any_of") or []) or "by count")
+                               + (f"   min_count {c['min_count']}" if c.get("min_count") is not None
+                                  else "")
+                               + (f"   max_count {c['max_count']}" if c.get("max_count") is not None
+                                  else "")
+                               + f"   outcome {c.get('outcome')}",
     "combination_partner": lambda c: str(c.get("partner")),
     "prescriber_specialty": lambda c: " / ".join(c.get("any_of") or []),
     "risk_profile": lambda c: " / ".join(c.get("any_of") or []),

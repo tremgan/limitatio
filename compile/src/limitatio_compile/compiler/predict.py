@@ -13,7 +13,7 @@ import hashlib
 import json
 import pathlib
 
-from . import baseline, dedupe, graded, llm, negate, split_partners
+from . import baseline, dedupe, graded, llm, named_therapy, negate, split_partners
 
 GOLD = pathlib.Path("eval/gold.json")
 
@@ -39,8 +39,8 @@ def _one_block(r: dict, compiler: str) -> dict:
         entry = llm._entry(segs)
         conds = entry.of if entry else []
     else:
-        conds = graded(dedupe(negate(split_partners(
-            [c for s in segs for c in baseline._conditions(s)]))))
+        conds = named_therapy(graded(dedupe(negate(split_partners(
+            [c for s in segs for c in baseline._conditions(s)])))))
     return {"text_hash": r["text_hash"], "trademark": r["trademark"],
             "indication_code": r["indication_code"], "pred": _dump(conds)}
 
