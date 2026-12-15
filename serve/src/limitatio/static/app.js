@@ -23,6 +23,80 @@ $("copy").addEventListener("click", async () => {
   setTimeout(() => { $("copy").textContent = "Copy prompt"; }, 1400);
 });
 
+// Three cases written from the German, not from a predicate, and kept in step
+// with eval/cases/. One per verdict against the shipped artifact, because a
+// demo that only ever shows `satisfied` hides the two answers that matter: the
+// clause that fails, and the fact the request has not stated.
+const EXAMPLES = [
+  {
+    why: "First-line follicular NHL with rituximab.",
+    trademark: "Bendamustin Accord",
+    case: {
+      diagnosis: ["follikuläres Non-Hodgkin-Lymphom"],
+      line_of_therapy: 1,
+      combination_partners: ["Rituximab"],
+      prior_therapies: [{ name: "Rituximab", outcome: "failed" }],
+    },
+  },
+  {
+    why: "The walkthrough case. Approved drug, approved disease, correct dose, "
+       + "and no entitlement under either Cabometyx block.",
+    trademark: "Cabometyx",
+    case: {
+      age_years: 61,
+      diagnosis: ["fortgeschrittenes Nierenzellkarzinom", "metastasiert"],
+      line_of_therapy: 2,
+      prior_therapies: [{ name: "Ipilimumab", outcome: "failed" },
+                        { name: "Nivolumab", outcome: "failed" }],
+      combination_partners: [],
+      planned_dose_mg: 60,
+      planned_dose_per: "day",
+      prescriber_specialty: "Medizinische Onkologie",
+    },
+  },
+  {
+    why: "A dose and nothing else. Every Libtayo block comes back unknown, listing the "
+       + "facts the request has not stated \u2014 the age and the line of therapy \u2014 rather "
+       + "than guessing a verdict.",
+    trademark: "Libtayo",
+    case: { planned_dose_mg: 500, planned_dose_per: "administration" },
+  },
+];
+
+const FIELDS = {
+  age_years: "age", line_of_therapy: "line", planned_dose_mg: "mg",
+  planned_dose_per: "per", risk_profile: "risk", severity: "sev",
+  prescriber_specialty: "spec",
+};
+
+let nextExample = 0;
+
+$("example").addEventListener("click", () => {
+  const ex = EXAMPLES[nextExample++ % EXAMPLES.length];
+  // The JSON box overrides the form, so an example has to clear it or it would
+  // fill fields the request then ignores.
+  $("json").value = "";
+  for (const id of ["age", "line", "partners", "prior", "dx", "mg", "risk", "sev", "spec"]) {
+    $(id).value = "";
+  }
+  $("per").value = "";
+  $("tm").value = ex.trademark;
+  for (const [key, id] of Object.entries(FIELDS)) {
+    if (ex.case[key] !== undefined) $(id).value = ex.case[key];
+  }
+  // "-" is the form's sentinel for an explicitly empty list, which is a
+  // violation of a combination clause rather than a gap.
+  if (ex.case.combination_partners) {
+    $("partners").value = ex.case.combination_partners.length
+      ? ex.case.combination_partners.join(", ") : "-";
+  }
+  if (ex.case.prior_therapies) {
+    $("prior").value = ex.case.prior_therapies.map(p => p.name).join(", ");
+  }
+  if (ex.case.diagnosis) $("dx").value = ex.case.diagnosis.join(", ");
+  note("unknown", ex.trademark, ex.why);
+});
+
 // Same shape as a verdict block, because a refusal to answer is an answer.
 const note = (cls, label, text) => {
   $("out").innerHTML = `<div class="block"><div class="head">` +

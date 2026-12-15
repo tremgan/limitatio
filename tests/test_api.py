@@ -51,3 +51,20 @@ def test_the_page_and_its_assets_are_served_from_the_package(served):
     for asset, token in (("/static/style.css", "--paper"), ("/static/app.js", "/check")):
         r = client.get(asset)
         assert r.status_code == 200 and token in r.text, asset
+
+
+def test_every_element_the_client_reaches_for_exists_in_the_markup():
+    """The page is three files now, so a renamed id is a silent breakage: the
+    handler throws in the browser and the form stops submitting with nothing in
+    the server log. Cheap to check and it caught nothing only because the split
+    was done in one pass."""
+    import re
+
+    static = pathlib.Path(__file__).parent.parent / "serve" / "src" / "limitatio" / "static"
+    html = (static / "index.html").read_text(encoding="utf-8")
+    js = (static / "app.js").read_text(encoding="utf-8")
+
+    ids = set(re.findall(r'id="([\w-]+)"', html))
+    wanted = set(re.findall(r'\$\("([\w-]+)"\)', js))
+    assert wanted <= ids, f"the client reads elements the page does not have: {wanted - ids}"
+    assert "example" in ids, "the fill-in-a-case button"
