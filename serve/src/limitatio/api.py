@@ -21,6 +21,22 @@ STATIC = pathlib.Path(__file__).parent / "static"
 
 app = FastAPI(title="limitatio", description=__doc__)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.middleware("http")
+async def revalidate_assets(request: Request, call_next):
+    """Ask the browser to check before reusing a stylesheet or a script.
+
+    `StaticFiles` sends an ETag and no `Cache-Control`, so a browser caches
+    heuristically and can serve a page that is several deploys old while the
+    server is current -- which is indistinguishable, from the outside, from a
+    deploy that did not happen. `no-cache` is revalidate, not `no-store`: the
+    ETag still answers 304 and nothing is re-downloaded unless it changed.
+    """
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers["cache-control"] = "no-cache"
+    return response
 # The artifact is derived from an open federal source and the deployment serves
 # synthetic cases only, so there is nothing here to protect with an origin.
 app.add_middleware(
@@ -160,6 +176,17 @@ def index() -> str:
     """Read per request rather than at import: the page is a few kilobytes and
     the alternative is a stale copy in a process that restarts on deploy anyway."""
     return (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+@app.get("/demo", response_class=HTMLResponse, include_in_schema=False)
+def demo() -> str:
+    """Three worked patients, answered from the same artifact as `/check`.
+
+    A separate page rather than a mode of the form: the form asks for fields,
+    and the thing worth showing is the distance between a referral letter and
+    those fields.
+    """
+    return (STATIC / "demo.html").read_text(encoding="utf-8")
 
 
 @app.get("/healthz")

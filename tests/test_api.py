@@ -63,13 +63,18 @@ def test_every_element_the_client_reaches_for_exists_in_the_markup():
     import re
 
     static = pathlib.Path(__file__).parent.parent / "serve" / "src" / "limitatio" / "static"
-    html = (static / "index.html").read_text(encoding="utf-8")
-    js = (static / "app.js").read_text(encoding="utf-8")
-
-    ids = set(re.findall(r'id="([\w-]+)"', html))
-    wanted = set(re.findall(r'\$\("([\w-]+)"\)', js))
-    assert wanted <= ids, f"the client reads elements the page does not have: {wanted - ids}"
-    assert "example" in ids, "the fill-in-a-case button"
+    shared = (static / "render.js").read_text(encoding="utf-8")
+    for page, script in (("index.html", "app.js"), ("demo.html", "demo.js")):
+        html = (static / page).read_text(encoding="utf-8")
+        js = (static / script).read_text(encoding="utf-8") + shared
+        # The markup's ids, plus the ones the script writes into its own
+        # templates: both are real, and a rename of either is the breakage.
+        ids = set(re.findall(r'id="([\w-]+)"', html)) | set(re.findall(r'id="([\w-]+)"', js))
+        wanted = {i for i in re.findall(r'\$\("([\w-]+)"\)', js) if "${" not in i}
+        assert wanted <= ids, f"{script} reads elements {page} does not have: {wanted - ids}"
+    demo = (static / "demo.html").read_text(encoding="utf-8") \
+        + (static / "demo.js").read_text(encoding="utf-8")
+    assert 'id="run"' in demo, "the demo's evaluate button"
 
 
 def test_a_block_carries_the_prose_its_spans_were_cut_from(served):

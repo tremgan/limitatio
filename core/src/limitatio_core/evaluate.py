@@ -68,7 +68,12 @@ def report(node: Node, case: Case) -> dict:
         # trust either -- and it is what the figure in the README shows.
         "conditions": [
             {"span": n.span, "kind": n.kind, "negated": n.negated,
-             "verdict": {True: "satisfied", False: "violated", None: "unknown"}[v]}
+             "verdict": {True: "satisfied", False: "violated", None: "unknown"}[v],
+             # What the kind decoded the sentence *to*, which is the half a
+             # reader cannot get from the span: "ab 18 Jahren" and "Erwachsenen"
+             # are the same claim and "erwachsenen Patienten bis 75" is not.
+             "fields": {k: f for k, f in n.model_dump().items()
+                        if k not in ("span", "kind", "negated") and f not in (None, [], "")}}
             for n, v in trace if id(n) in predicate_ids
         ],
     }

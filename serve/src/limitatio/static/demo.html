@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Limitatio demo</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="page">
+
+  <header class="hdr">
+    <span><b>Limitatio</b> worked examples</span>
+    <span><a href="/">Check your own case</a></span>
+    <span id="art">Loading the compiled Spezialitätenliste</span>
+  </header>
+
+  <h1><span class="accent">limitatio</span> demo</h1>
+
+  <p class="big-sub">Pick a patient and check them against the published
+  Limitatio. The patients are made up. The drug texts are the real ones.</p>
+
+  <section class="section">
+    <div class="k">Choose your case</div>
+    <div class="folder">
+      <div class="folder-tabs" id="patients" role="tablist"></div>
+      <div class="file" id="card"></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span><a href="/">Check your own case</a></span>
+    <span>Spezialitätenliste · BAG</span>
+  </footer>
+
+</div>
+<script src="/static/render.js"></script>
+<script src="/static/demo.js"></script>
+</body>
+</html>
