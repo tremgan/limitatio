@@ -86,5 +86,6 @@ def test_a_block_carries_the_prose_its_spans_were_cut_from(served):
     assert body["blocks"], "the fixture compiles at least one Cabometyx block"
     for b in body["blocks"]:
         assert b["text"], b["indication_code"]
-        for span in b["violated"] + b["missing"]:
-            assert span in b["text"], f"{span!r} is not in its own block"
+        for clause in b["violated"] + b["missing"]:
+            assert clause["span"] in b["text"], f"{clause!r} is not in its own block"
+            assert clause["kind"], "a clause reports which kind read it"

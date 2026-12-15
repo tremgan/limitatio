@@ -43,8 +43,16 @@ def report(node: Node, case: Case) -> dict:
     verdict = evaluate(node, case, trace)
     predicate_ids = {id(x) for x in predicates(node)}
 
-    def spans(want: Verdict) -> list[str]:
-        return [n.span for n, v in trace if v is want and id(n) in predicate_ids]
+    def spans(want: Verdict) -> list[dict]:
+        """The clause and the kind that read it.
+
+        The kind travels with the span because a reader needs to know *what*
+        was being asked of the sentence, not only that it failed, and because
+        the figure in the README tints each kind its own colour -- the page and
+        the documentation are then one visual language rather than two.
+        """
+        return [{"span": n.span, "kind": n.kind}
+                for n, v in trace if v is want and id(n) in predicate_ids]
 
     # The trace is flat, so a disjunction's losing branch is in it too. Listing
     # it would report a violated clause underneath a satisfied verdict, which
@@ -54,6 +62,15 @@ def report(node: Node, case: Case) -> dict:
         "verdict": {True: "satisfied", False: "violated", None: "unknown"}[verdict],
         "violated": [] if verdict is True else spans(False),
         "missing": [] if verdict is True else spans(None),
+        # Every compiled condition, failing or not, each with its own verdict.
+        # The two lists above answer "why not"; this answers "what was asked of
+        # this text at all", which is the question a reader has before they
+        # trust either -- and it is what the figure in the README shows.
+        "conditions": [
+            {"span": n.span, "kind": n.kind, "negated": n.negated,
+             "verdict": {True: "satisfied", False: "violated", None: "unknown"}[v]}
+            for n, v in trace if id(n) in predicate_ids
+        ],
     }
 
 

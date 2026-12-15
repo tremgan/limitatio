@@ -235,6 +235,63 @@ textarea:focus { outline: none; border-color: var(--turq); }
 .span.v { border-left-color: var(--red); }
 .span.m { border-left-color: var(--blue); }
 
+/* One colour per condition kind, the same nine as docs/condition-vocabulary.svg
+   in the README, so the page and the documentation are one visual language. The
+   kind is always named in text beside its colour. */
+.k-diagnosis            { --kind: #2563EB; }
+.k-combination_partner  { --kind: #EA580C; }
+.k-age                  { --kind: #7C3AED; }
+.k-prior_therapy        { --kind: #059669; }
+.k-severity             { --kind: #DC2626; }
+.k-dose_ceiling         { --kind: #C026D3; }
+.k-risk_profile         { --kind: #0891B2; }
+.k-lab_value            { --kind: #4F46E5; }
+.k-prescriber_specialty { --kind: #0D9488; }
+
+/* Flat tabs: a fill for the open one, nothing for the others. */
+.tabs { display: flex; gap: 6px; margin: 14px 0 10px; flex-wrap: wrap; }
+.tab {
+  font: 400 13px var(--font);
+  background: var(--bg);
+  color: var(--gray);
+  border: none;
+  border-radius: 3px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--dark); color: var(--panel); }
+.pane[hidden] { display: none; }
+
+/* The compiled conditions, each tinted its kind. */
+.cond {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 7px 0 7px 12px;
+  border-left: 4px solid var(--kind, var(--silver));
+  margin-bottom: 4px;
+}
+.cond-kind {
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--kind, var(--gray));
+  min-width: 11em;
+}
+.cond-span { font-size: 14.5px; line-height: 1.45; }
+.cond-verdict { font-size: 11px; text-transform: uppercase; color: var(--gray); margin-left: auto; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 4px 0 12px; }
+.legend span { font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; color: var(--gray); }
+.legend span::before {
+  content: "";
+  display: inline-block;
+  width: 10px; height: 10px;
+  background: var(--kind, var(--silver));
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
 /* The block prose, with the clause the verdict turned on marked in place. The
    mark carries the same colour as the list above it, so the two read as one
    claim: this sentence, for this reason. */
@@ -253,8 +310,12 @@ mark {
   border-radius: 2px;
   color: inherit;
 }
-mark.v { background: rgba(231, 76, 60, 0.22); box-shadow: inset 0 -2px 0 var(--red); }
-mark.m { background: rgba(52, 152, 219, 0.20); box-shadow: inset 0 -2px 0 var(--blue); }
+/* Tinted by kind, underlined by outcome: solid where the request contradicts
+   the clause, dashed where it has not answered it, faint where it holds. */
+mark { background: color-mix(in srgb, var(--kind, var(--gray)) 16%, transparent); }
+mark.violated  { box-shadow: inset 0 -2px 0 var(--kind, var(--red)); }
+mark.unknown   { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--kind, var(--blue)) 55%, transparent); }
+mark.satisfied { background: color-mix(in srgb, var(--kind, var(--gray)) 8%, transparent); }
 
 /* The verdict as the band across the panel, not only as a word. */
 .block.violated-top { border-top-color: var(--red); }

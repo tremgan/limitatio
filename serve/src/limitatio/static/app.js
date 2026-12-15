@@ -29,18 +29,23 @@ $("copy").addEventListener("click", async () => {
 // clause that fails, and the fact the request has not stated.
 const EXAMPLES = [
   {
-    why: "First-line follicular NHL with rituximab.",
-    trademark: "Bendamustin Accord",
+    why: "A first-line request that is one fact short. Three of the four conditions hold; "
+       + "the block turns on the IMDC risk category and the request never states it, so the "
+       + "answer is the missing fact rather than a refusal \u2014 which is the branch Art. 71d "
+       + "para 3 cares about, since the insurer's clock only starts on a complete request.",
+    trademark: "Kisplyx",
     case: {
-      diagnosis: ["follikuläres Non-Hodgkin-Lymphom"],
+      age_years: 64,
+      diagnosis: ["fortgeschrittenes Nierenzellkarzinom"],
       line_of_therapy: 1,
-      combination_partners: ["Rituximab"],
-      prior_therapies: [{ name: "Rituximab", outcome: "failed" }],
+      combination_partners: ["Pembrolizumab"],
     },
   },
   {
-    why: "The walkthrough case. Approved drug, approved disease, correct dose, "
-       + "and no entitlement under either Cabometyx block.",
+    why: "Approved drug, approved disease, correct dose, prescribed by an oncologist \u2014 and "
+       + "covered under neither Cabometyx block. One wants a prior VEGF-targeted therapy this "
+       + "patient has not had; the other is first-line only and wants nivolumab alongside. This "
+       + "is the five hours of paperwork the tool exists to answer in advance.",
     trademark: "Cabometyx",
     case: {
       age_years: 61,
@@ -55,11 +60,16 @@ const EXAMPLES = [
     },
   },
   {
-    why: "A dose and nothing else. Every Libtayo block comes back unknown, listing the "
-       + "facts the request has not stated \u2014 the age and the line of therapy \u2014 rather "
-       + "than guessing a verdict.",
-    trademark: "Libtayo",
-    case: { planned_dose_mg: 500, planned_dose_per: "administration" },
+    why: "The answer worth having early: every compiled condition holds, so this indication "
+       + "needs no cost-coverage request at all. First-line follicular lymphoma with rituximab, "
+       + "which is exactly what the block asks for.",
+    trademark: "Bendamustin Accord",
+    case: {
+      diagnosis: ["follikuläres Non-Hodgkin-Lymphom"],
+      line_of_therapy: 1,
+      combination_partners: ["Rituximab"],
+      prior_therapies: [{ name: "Rituximab", outcome: "failed" }],
+    },
   },
 ];
 
@@ -104,24 +114,49 @@ $("example").addEventListener("click", () => {
 // miss here means the artifact is lying. Spans that overlap keep the first
 // claim, since a violated clause inside a missing one is still the violation
 // the reader needs to see.
-function marked(text, violated, missing) {
+function marked(text, conditions) {
   const hits = [];
-  for (const [spans, cls] of [[violated, "v"], [missing, "m"]]) {
-    for (const s of spans) {
-      const at = text.indexOf(s);
-      if (at >= 0) hits.push({ at, end: at + s.length, cls });
-    }
+  for (const c of conditions) {
+    const at = text.indexOf(c.span);
+    if (at >= 0) hits.push({ at, end: at + c.span.length, kind: c.kind, verdict: c.verdict });
   }
   hits.sort((a, b) => a.at - b.at || b.end - a.end);
   let out = "", cursor = 0;
   for (const h of hits) {
     if (h.at < cursor) continue;                     // overlapping, already marked
     out += esc(text.slice(cursor, h.at));
-    out += `<mark class="${h.cls}">${esc(text.slice(h.at, h.end))}</mark>`;
+    out += `<mark class="k-${esc(h.kind)} ${esc(h.verdict)}" title="${esc(h.kind)}: `
+         + `${esc(h.verdict)}">${esc(text.slice(h.at, h.end))}</mark>`;
     cursor = h.end;
   }
   return out + esc(text.slice(cursor));
 }
+
+const kindLabel = k => k.replace(/_/g, " ");
+
+// Tabs, because the compiled conditions are the thing worth looking at and they
+// were buried under the verdict: a reader asks what the text was taken to say
+// before they take the answer seriously.
+function tabs(id, panes) {
+  const buttons = panes.map((p, i) =>
+    `<button type="button" class="tab" role="tab" data-pane="${id}-${i}"` +
+    ` aria-selected="${i === 0}">${esc(p.label)}</button>`).join("");
+  const bodies = panes.map((p, i) =>
+    `<div class="pane" id="${id}-${i}"${i ? " hidden" : ""}>${p.html}</div>`).join("");
+  return `<div class="tabs" role="tablist">${buttons}</div>${bodies}`;
+}
+
+// One listener for every tab on the page, since the result is replaced wholesale.
+$("out").addEventListener("click", e => {
+  const tab = e.target.closest(".tab");
+  if (!tab) return;
+  const group = tab.closest(".block");
+  for (const t of group.querySelectorAll(".tab")) {
+    const on = t === tab;
+    t.setAttribute("aria-selected", String(on));
+    group.querySelector("#" + t.dataset.pane).hidden = !on;
+  }
+});
 
 // Same shape as a verdict block, because a refusal to answer is an answer.
 const note = (cls, label, text) => {
@@ -174,14 +209,33 @@ async function send(tm, c) {
   const source = `<p class="hint"><a href="${esc(d.source)}" target="_blank" rel="noopener">`
     + `${esc(d.trademark)} on the Spezialitätenliste</a> — the published entry these`
     + ` conditions were compiled from.</p>`;
-  $("out").innerHTML = (d.blocks.map(b => `<div class="block ${b.verdict}-top">
+  $("out").innerHTML = (d.blocks.map((b, n) => {
+    const kinds = [...new Set(b.conditions.map(c => c.kind))];
+    const assessment =
+      (b.violated.length ? '<div class="lbl">Contradicted by the request</div>'
+        + b.violated.map(c => `<div class="span v k-${esc(c.kind)}">${esc(c.span)}</div>`).join("") : "")
+      + (b.missing.length ? '<div class="lbl">Not stated in the request</div>'
+        + b.missing.map(c => `<div class="span m k-${esc(c.kind)}">${esc(c.span)}</div>`).join("") : "")
+      + (b.requires_cost_approval
+        ? '<div class="lbl">Requires prior cost approval (Kostengutsprache)</div>' : "")
+      + (!b.violated.length && !b.missing.length
+        ? "<p>Every compiled condition of this block is satisfied by the request.</p>" : "");
+    const conditions =
+      `<div class="legend">${kinds.map(k =>
+        `<span class="k-${esc(k)}">${esc(kindLabel(k))}</span>`).join("")}</div>`
+      + b.conditions.map(c => `<div class="cond k-${esc(c.kind)}">
+          <span class="cond-kind">${esc(kindLabel(c.kind))}${c.negated ? " · excluded" : ""}</span>
+          <span class="cond-span">${esc(c.span)}</span>
+          <span class="cond-verdict">${esc(c.verdict)}</span>
+        </div>`).join("")
+      + '<div class="lbl">The block, with every condition marked in place</div>'
+      + `<p class="prose">${marked(b.text || "", b.conditions)}</p>`;
+    return `<div class="block ${b.verdict}-top">
      <div class="head"><span class="verdict ${b.verdict}">${esc(b.verdict)}</span>
      <span class="meta">${esc(b.indication_code || "")} &nbsp;valid from ${esc(b.valid_from || "—")}</span></div>
-     ${b.violated.length ? '<div class="lbl">Contradicted by the request</div>' + b.violated.map(s => `<div class="span v">${esc(s)}</div>`).join("") : ""}
-     ${b.missing.length ? '<div class="lbl">Not stated in the request</div>' + b.missing.map(s => `<div class="span m">${esc(s)}</div>`).join("") : ""}
-     ${b.requires_cost_approval ? '<div class="lbl">Requires prior cost approval (Kostengutsprache)</div>' : ""}
-     <div class="lbl">The block, with each clause marked</div>
-     <p class="prose">${marked(b.text || "", b.violated, b.missing)}</p>
-   </div>`).join("") ||
+     ${tabs("b" + n, [{ label: "Assessment", html: assessment },
+                      { label: `Compiled conditions (${b.conditions.length})`, html: conditions }])}
+   </div>`;
+  }).join("") ||
     '<div class="block">No block of this preparation carries a compiled condition.</div>') + source;
 }
