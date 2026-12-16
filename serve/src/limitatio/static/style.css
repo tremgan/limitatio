@@ -418,7 +418,10 @@ textarea:focus { outline: none; border-color: var(--turq); }
    and why the verdict went that way. A styled popover rather than `title`,
    which cannot hold four lines and waits a second before showing them. */
 [data-tip] { position: relative; }
-[data-tip]:hover::after, [data-tip]:focus-visible::after {
+/* On `::before`, because a marked clause spends its `::after` on the outcome
+   glyph and one pseudo-element cannot hold both -- hovering used to replace
+   the cross or the question mark with the tooltip. */
+[data-tip]:hover::before, [data-tip]:focus-visible::before {
   content: attr(data-tip);
   position: absolute;
   left: 0;

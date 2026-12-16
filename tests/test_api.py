@@ -79,6 +79,32 @@ def test_every_element_the_client_reaches_for_exists_in_the_markup():
     assert 'id="run"' in demo, "the demo's evaluate button"
 
 
+def test_the_tooltip_and_the_outcome_glyph_do_not_share_a_pseudo_element():
+    """A marked clause carries both `data-tip` and `is-violated`, and one
+    `::after` cannot hold the tooltip and the cross at once: whichever rule wins
+    erases the other, which is how hovering a highlight used to drop the glyph
+    the verdict is read from."""
+    import re
+
+    css = (pathlib.Path(__file__).parent.parent / "serve" / "src" / "limitatio"
+           / "static" / "style.css").read_text(encoding="utf-8")
+    # Every rule that writes `content` on something a mark matches, by which
+    # pseudo-element it writes it to.
+    used = {}
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        if "content:" not in body:
+            continue
+        for sel in selectors.split(","):
+            sel = sel.strip()
+            for base, pseudo in re.findall(r"^(.*?)(::before|::after)$", sel):
+                if base.startswith(("mark", "[data-tip]")):
+                    used.setdefault(pseudo, set()).add(sel)
+    assert len(used) == 2, f"both pseudo-elements are in play: {used}"
+    for pseudo, rules in used.items():
+        kinds = {"tip" if "data-tip" in r else "glyph" for r in rules}
+        assert len(kinds) == 1, f"{pseudo} is written by both the tooltip and the glyph: {rules}"
+
+
 def test_a_block_carries_the_prose_its_spans_were_cut_from(served):
     """The page marks each clause inside its block, which needs the block's own
     text. Every span has to be a literal substring of it -- that is what
