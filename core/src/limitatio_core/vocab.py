@@ -20,7 +20,7 @@ ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5}
 
 
 def _dir() -> pathlib.Path:
-    return pathlib.Path(os.environ.get("LIMITATIO_VOCAB", "vocab"))
+    return pathlib.Path(os.environ.get("LIMITATIO_VOCAB") or "vocab")
 
 
 @functools.lru_cache(maxsize=1)

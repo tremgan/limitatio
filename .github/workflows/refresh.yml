@@ -1,7 +1,11 @@
 name: refresh
+
+# Disabled on a schedule for now: this job has never run end to end, and it
+# now writes to the live database rather than only to a blob. Run it by hand
+# first, watch what it does to `snapshot`, then restore the cron below.
 on:
-  schedule:
-    - cron: "0 6 2 * *"   # the SL publishes monthly; check on the 2nd
+  # schedule:
+  #   - cron: "0 6 2 * *"   # the SL publishes monthly; check on the 2nd
   workflow_dispatch:
 
 permissions:
@@ -17,31 +21,61 @@ jobs:
       - run: uv sync
       - name: Pull the current Spezialitaetenliste
         run: uv run limitatio-pull
-      - name: Land bronze and silver, then export
-        # Bronze and silver land in ADLS: abfss://lake@<account>.dfs.core.windows.net
-        env:
-          LIMITATIO_LAKE: ${{ vars.LIMITATIO_LAKE }}
-          AZURE_STORAGE_ACCOUNT_NAME: ${{ vars.AZURE_STORAGE_ACCOUNT_NAME }}
-          AZURE_STORAGE_ACCOUNT_KEY: ${{ secrets.AZURE_STORAGE_ACCOUNT_KEY }}
+      - name: Compile and export
         run: uv run limitatio-build
       - name: Score
         run: uv run limitatio-eval
-      # The artifact the serving image ships, beside the Delta tables it was
-      # derived from. Published here because this is where it changes; the
-      # deploy job only consumes it.
+
+      # Named once and reused. `db/load.py` takes the month from the filename
+      # and `store.CURRENT` picks the snapshot by `ORDER BY month DESC` over
+      # TEXT, so a month that is not YYYY-MM sorts above every real one and
+      # silently becomes what the site serves. Checked here rather than
+      # discovered in production.
+      - name: Name the snapshot
+        run: |
+          MONTH=$(ls data/predicates-*.json.gz | tail -1 | sed 's/.*predicates-\(.*\)\.json\.gz/\1/')
+          [[ "$MONTH" =~ ^[0-9]{4}-[0-9]{2}$ ]] || { echo "::error::refusing to load month '$MONTH'"; exit 1; }
+          echo "MONTH=$MONTH" >> "$GITHUB_ENV"
+
       - uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
-      - name: Export to the lake
+
+      # Off-site first, so a failed load is retried from the artifact rather
+      # than recompiled. This is also what a rollback reloads.
+      - name: Upload the artifact
         env:
           STORAGE: limitatiolakedf746d
         run: |
-          MONTH=$(ls data/predicates-*.json.gz | tail -1 | sed 's/.*predicates-\(.*\)\.json\.gz/\1/')
           for name in "predicates-$MONTH.json.gz" "predicates-current.json.gz"; do
             az storage blob upload --account-name "$STORAGE" --auth-mode login \
-              -c artifacts -n "$name" -f data/predicates-$MONTH.json.gz \
+              -c artifacts -n "$name" -f "data/predicates-$MONTH.json.gz" \
               --overwrite --only-show-errors
           done
+
+      # The step that puts the month into production. `load` replaces each
+      # (snapshot, run) the artifact touches and leaves every other month
+      # standing, so this is additive and last month stays queryable.
+      - name: Load into Postgres
+        env:
+          LIMITATIO_DB_URL: ${{ secrets.LIMITATIO_DB_URL }}
+        run: uv run python db/load.py "data/predicates-$MONTH.json.gz"
+
+      # What the site will serve after this run, read back from the database
+      # rather than assumed. Four digits is the real corpus; fewer means the
+      # CI sample was compiled and loaded, which is the failure that otherwise
+      # looks like success.
+      - name: Verify the snapshot that will serve
+        env:
+          LIMITATIO_DB_URL: ${{ secrets.LIMITATIO_DB_URL }}
+        run: |
+          uv run python -c "
+          import sys; sys.path[:0] = ['serve/src']
+          from limitatio import store
+          d = store.info()
+          print(d)
+          assert d['snapshot'] == '$MONTH', f\"serving {d['snapshot']}, not $MONTH\"
+          assert d['blocks'] >= 1000, f\"only {d['blocks']} blocks: the sample was loaded\""
 
       - name: Report what changed
         if: always()

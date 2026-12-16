@@ -1,0 +1,30 @@
+# Which compiled predicates the API answers from.
+#
+# Two axes, and they move for different reasons. The snapshot advances with
+# the data: the most recent one wins, with no deploy, which is what the
+# database seam was built for. Which compiler is of record does not advance
+# with the data -- it is a judgement about quality, argued from a scoreboard
+# and made once -- so it belongs in the repository rather than in whoever's
+# environment happened to start the container. Same reasoning as
+# experiments.toml, one tier along.
+
+[serve]
+# Runs that may answer, best first, matched as a prefix against
+# `compiler_run.name`.
+#
+# A list rather than one name, because a replayed artifact is mixed by
+# construction: `replay` gives a block to the model run only when its spans
+# verify, and the rules answer the rest. On the 2026-12 snapshot that is 46
+# blocks to the model and 30 to the rules, partitioned, with 27 trademarks --
+# Keytruda, Soliris, Vyndaqel, Protopic among them -- existing only under
+# `baseline`. Naming a single run here would serve none of them.
+#
+# The names partition the snapshot today, so this is a filter and not a
+# precedence. If two runs of one month ever compile the same text -- which
+# the schema allows, so they can be compared -- this has to become a
+# `DISTINCT ON (trademark, indication_code, text_hash)` that takes the
+# first matching run, or both would answer.
+runs = [
+  "union(baseline + llm:swiss-ai/apertus-v1.5-70b)",
+  "baseline",
+]

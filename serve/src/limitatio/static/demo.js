@@ -9,11 +9,11 @@
 
 const CASES = [
   {
-    id: "kisplyx",
+    id: "opdivo",
     name: "Marc Beyeler",
     age: 64,
-    trademark: "Kisplyx",
-    headline: "First-line renal cell carcinoma, lenvatinib with pembrolizumab",
+    trademark: "Opdivo",
+    headline: "First-line renal cell carcinoma, nivolumab with cabozantinib",
     patient: [
       ["Presentation", "64-year-old man, referred from urology after a right radical "
         + "nephrectomy six weeks ago for a clear-cell renal cell carcinoma."],
@@ -21,92 +21,65 @@ const CASES = [
         + "Treatment-naive for systemic therapy."],
       ["Performance", "ECOG 1, normal renal and hepatic function, blood pressure "
         + "controlled on a single agent."],
-      ["Plan", "Lenvatinib plus pembrolizumab, first line, starting in two weeks at "
-        + "the day clinic."],
-      ["Not in the letter", "The referral records the histology and the metastatic "
-        + "sites but never states the IMDC risk category."],
+      ["Plan", "Nivolumab plus cabozantinib, first line, starting in two weeks at the "
+        + "day clinic."],
+      ["Not in the letter", "The referral records the histology and the metastatic sites "
+        + "but never states the IMDC risk category, which this block requires."],
     ],
     case: {
       age_years: 64,
       diagnosis: ["fortgeschrittenes Nierenzellkarzinom"],
       line_of_therapy: 1,
-      combination_partners: ["Pembrolizumab"],
+      combination_partners: ["Cabozantinib"],
     },
   },
   {
-    id: "cabometyx",
-    name: "Claudia Hofer",
-    age: 61,
-    trademark: "Cabometyx",
-    headline: "Second-line renal cell carcinoma after ipilimumab and nivolumab",
-    patient: [
-      ["Presentation", "61-year-old woman with metastatic clear-cell renal cell "
-        + "carcinoma, pulmonary and nodal disease."],
-      ["Prior therapy", "First-line ipilimumab plus nivolumab for nine months, "
-        + "radiological progression at the last restaging, treatment stopped."],
-      ["Performance", "ECOG 1, no significant comorbidity, no contraindication to a "
-        + "tyrosine kinase inhibitor."],
-      ["Plan", "Cabozantinib 60 mg once daily as monotherapy, second line, prescribed "
-        + "by the medical oncology service."],
-      ["In the letter", "Age, histology, the two prior agents and their outcome, the "
-        + "planned dose and the prescribing specialty are all documented."],
-    ],
-    case: {
-      age_years: 61,
-      diagnosis: ["fortgeschrittenes Nierenzellkarzinom", "metastasiert"],
-      line_of_therapy: 2,
-      prior_therapies: [{ name: "Ipilimumab", outcome: "failed" },
-                        { name: "Nivolumab", outcome: "failed" }],
-      combination_partners: [],
-      planned_dose_mg: 60,
-      planned_dose_per: "day",
-      prescriber_specialty: "Medizinische Onkologie",
-    },
-  },
-  {
-    id: "tyruko",
-    name: "Lea Zimmermann",
-    age: 35,
-    trademark: "Tyruko",
-    headline: "Highly active relapsing-remitting multiple sclerosis",
-    patient: [
-      ["Presentation", "35-year-old woman, diagnosed with relapsing-remitting multiple "
-        + "sclerosis four years ago."],
-      ["Course", "Two disabling relapses in the past year and new gadolinium-enhancing "
-        + "lesions on MRI despite a first-line disease-modifying therapy."],
-      ["Risk", "JC virus antibody negative, so the PML risk the text asks about was "
-        + "assessed and documented."],
-      ["Plan", "Natalizumab biosimilar as monotherapy, infusions at the day clinic."],
-      ["Not in the letter", "The request does not say who will prescribe and follow her, "
-        + "and the block asks for a neurologist with timely access to MRI."],
-    ],
-    case: {
-      age_years: 35,
-      diagnosis: ["hochaktive schubförmig remittierend verlaufende Multiple Sklerose"],
-      prior_therapies: [{ name: "krankheitsmodifizierende Therapie", outcome: "failed" }],
-    },
-  },
-  {
-    id: "bendamustin",
+    id: "ninlaro",
     name: "Rita Stucki",
-    age: 67,
-    trademark: "Bendamustin Accord",
-    headline: "First-line follicular lymphoma, bendamustine with rituximab",
+    age: 71,
+    trademark: "Ninlaro",
+    headline: "Relapsed multiple myeloma, ixazomib with lenalidomide",
     patient: [
-      ["Presentation", "67-year-old woman with a follicular lymphoma, grade 2, stage "
-        + "III by the diagnostic excision of a cervical node."],
-      ["Symptoms", "Night sweats and 6 kg of weight loss over four months, bulky "
-        + "retroperitoneal nodes, so a watch-and-wait approach was abandoned."],
-      ["Prior therapy", "None. This is the first systemic treatment."],
-      ["Plan", "Bendamustine with rituximab, six cycles, first line."],
-      ["In the letter", "Histology, stage, the first-line setting and the combination "
-        + "partner are all documented."],
+      ["Presentation", "71-year-old woman with a multiple myeloma diagnosed four years "
+        + "ago, now in second relapse."],
+      ["Prior therapy", "Bortezomib-based induction followed by autologous transplant, "
+        + "then daratumumab maintenance. Both have failed."],
+      ["Current", "Rising free light chains and two new lytic lesions on skeletal survey, "
+        + "so treatment is being resumed."],
+      ["Plan", "Ixazomib with lenalidomide and dexamethasone."],
+      ["In the letter", "Age, the relapsed and refractory course, both prior lines and "
+        + "the combination partner are documented."],
     ],
     case: {
-      diagnosis: ["follikuläres Non-Hodgkin-Lymphom"],
-      line_of_therapy: 1,
-      combination_partners: ["Rituximab"],
-      prior_therapies: [{ name: "Rituximab", outcome: "failed" }],
+      age_years: 71,
+      diagnosis: ["rezidivierendes Multiples Myelom"],
+      prior_therapies: [{ name: "Bortezomib", outcome: "failed" },
+                        { name: "Daratumumab", outcome: "failed" }],
+      combination_partners: ["Lenalidomid"],
+    },
+  },
+  {
+    id: "keytruda",
+    name: "Lea Zimmermann",
+    age: 48,
+    trademark: "Keytruda",
+    headline: "Triple-negative breast cancer, already pretreated",
+    patient: [
+      ["Presentation", "48-year-old woman with a locally advanced triple-negative breast "
+        + "carcinoma, no distant metastases."],
+      ["Prior therapy", "Already received neoadjuvant chemotherapy with an anthracycline "
+        + "and a taxane at another centre, with a partial response."],
+      ["Current", "Referred for consideration of pembrolizumab added to further "
+        + "chemotherapy before surgery."],
+      ["Plan", "Pembrolizumab with chemotherapy, neoadjuvant."],
+      ["The problem", "This block is limited to previously untreated disease, and the "
+        + "request records a prior line. The clause is contradicted, not merely absent."],
+    ],
+    case: {
+      age_years: 48,
+      diagnosis: ["Triple-negatives Mammakarzinom"],
+      prior_therapies: [{ name: "Chemotherapie", outcome: "failed" }],
+      combination_partners: ["Chemotherapie"],
     },
   },
 ];

@@ -2,7 +2,7 @@
 
 Separate from scoring because this is the half that needs a GPU. Both compilers
 see exactly the same input, the condition-routed segments already stored in the
-annotation file, so no snapshot and no lake are needed here and the comparison
+annotation file, so no snapshot and no database are needed here and the comparison
 is on identical text.
 """
 

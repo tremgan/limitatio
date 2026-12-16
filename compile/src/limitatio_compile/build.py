@@ -13,8 +13,8 @@ from limitatio_core.evaluate import contradictions
 from limitatio_core.paths import artifact_path
 from limitatio_core.schema import Limitatio
 
+from . import artifact, pull, segment, spans
 from . import compiler as compiler_guards
-from . import lake, pull, segment, spans
 from .compiler import baseline, llm, replay
 
 
@@ -107,6 +107,9 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
         # blocks it was scored on, the rules everywhere else. Reporting the
         # split is what stops "compiled by Apertus" being said of all 2,255.
         "by_compiler": by_compiler,
+        # Predictions whose spans did not verify, answered by the rules instead
+        # of dropping the block. A quality signal for the run.
+        "replay_fell_back": len(replay.FELL_BACK),
         "coverage_mean": round(statistics.mean(cov), 4),
         "coverage_median": round(statistics.median(cov), 4),
     }
@@ -131,9 +134,6 @@ def main() -> None:
     ap.add_argument("--snapshot", type=pathlib.Path, default=None)
     ap.add_argument("--out", type=pathlib.Path, default=None)
     ap.add_argument("--compiler", choices=tuple(COMPILERS), default="baseline")
-    ap.add_argument(
-        "--no-lake", action="store_true", help="skip the Delta table, write only the export"
-    )
     ap.add_argument(
         "--gold",
         type=pathlib.Path,
@@ -171,7 +171,7 @@ def main() -> None:
         # can be included without an annotation.
         import json as _json
 
-        from .lake import text_hash
+        from .artifact import text_hash
 
         want = {r["text_hash"] for r in _json.loads(a.gold.read_text())} if a.gold else set()
         names = {t.lower() for t in (a.trademark or [])}
@@ -183,13 +183,8 @@ def main() -> None:
         print(f"  filter: {len(want)} gold texts + {len(names)} named -> {len(blocks)} blocks")
     lims, stats = compile_all(blocks, compiler=mod.compile_block)
 
-    if not a.no_lake:
-        stats["raw_version"] = lake.upsert_raw(blocks, month=month)
-        stats["lake_version"] = lake.upsert(lake.to_rows(lims, month=month, compiler=mod.NAME))
-        stats["lake_uri"] = lake.lake_uri()
-
     out = a.out or artifact_path(month)
-    lake.export(lims, out)
+    artifact.export(lims, out)
     print(f"{snap.name} -> {out.name}")
     for k, v in stats.items():
         if k != "rejected_detail":

@@ -84,15 +84,30 @@ def served(compiled, vocabulary):
     """Load the compiled predicates into Postgres, so the API tests exercise
     the real query path.
 
-    Skipped when no database is reachable: the store is four SQL statements,
-    and a mocked store would only test the mock. CI runs a postgres service for
-    this; locally, export LIMITATIO_DB_URL.
+    Skipped when no disposable database is reachable: the store is four SQL
+    statements, and a mocked store would only test the mock. CI runs a postgres
+    service for this; locally, export LIMITATIO_TEST_DB_URL.
+
+    This fixture DROPs the schema, and `limitatio_core` loads `.env` on import,
+    so `LIMITATIO_DB_URL` is set even when the shell never set it. Pointed at
+    the live database that combination makes `pytest` destroy production and
+    reload it with the 52-block sample, which is what happened. So the URL has
+    to be local, or named by the test-only variable -- naming it is the
+    consent, and inheriting it is not.
     """
     import os
+    from urllib.parse import urlsplit
 
-    url = os.environ.get("LIMITATIO_DB_URL")
+    url = os.environ.get("LIMITATIO_TEST_DB_URL")
     if not url:
-        pytest.skip("LIMITATIO_DB_URL not set; API tests need a database")
+        url = os.environ.get("LIMITATIO_DB_URL")
+        if not url:
+            pytest.skip("no database; set LIMITATIO_TEST_DB_URL")
+        if urlsplit(url).hostname not in ("localhost", "127.0.0.1", "::1"):
+            pytest.skip(
+                f"refusing to DROP SCHEMA on {urlsplit(url).hostname}: "
+                "set LIMITATIO_TEST_DB_URL to a database you can lose"
+            )
 
     import psycopg
     from limitatio import store
