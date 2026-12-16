@@ -351,3 +351,24 @@ def test_a_specialty_capture_goes_through_the_vocabulary():
                       "Rheumatologie erfolgen")
     spec = [c for c in out if c.kind == "prescriber_specialty"]
     assert [c.any_of for c in spec] == [["Endokrinologie / Diabetologie", "Rheumatologie"]]
+
+
+def test_a_model_group_becomes_the_contract_s_disjunction():
+    """`Group` is the grammar's one-level disjunction and `AnyOf` is the
+    contract's. Converting at the boundary is what lets `AllOf` hold it: a run
+    with grouping enabled crashed on `AllOf(of=[Group(...)])` and lost every
+    prediction it had paid for."""
+    from limitatio_compile.compiler.llm import Group, _ungroup
+    from limitatio_core.schema import Age, AllOf, AnyOf, DoseCeiling
+
+    pair = Group(of=[DoseCeiling(span="maximal 600 mg alle zwei Wochen", mg=600,
+                                 per="week", per_n=2),
+                     DoseCeiling(span="1200 mg alle vier Wochen", mg=1200,
+                                 per="week", per_n=4)])
+    lone = Group(of=[Age(span="Erwachsenen", min_years=18)])
+
+    out = _ungroup([pair, lone])
+    assert isinstance(out[0], AnyOf) and [c.mg for c in out[0].of] == [600, 1200]
+    # a group of one is the surrounding conjunction, so it is unwrapped
+    assert isinstance(out[1], Age)
+    assert AllOf(of=out).of[0].kind == "any_of"

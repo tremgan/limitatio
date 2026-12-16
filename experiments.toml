@@ -48,6 +48,18 @@ unit = "clause"
 dx_block = true
 out = 2048
 
+[run.dx-group]
+# dx, plus a one-level any_of the model may emit itself. The structure parser
+# already builds a disjunction when the layout shows one; this is for the
+# disjunction inside a sentence, "600 mg alle zwei Wochen oder 1200 mg alle vier
+# Wochen", which the grammar could not hold and which the model answered with an
+# invented nested dict that validation then dropped.
+model = "swiss-ai/apertus-v1.5-70b"
+unit = "clause"
+dx_block = true
+group = true
+out = 2048
+
 [run.dx-pai]
 # The dx pipeline through Pydantic AI instead of the hand-rolled client. Same
 # model, same prompts, same schema -- the only difference is that the request

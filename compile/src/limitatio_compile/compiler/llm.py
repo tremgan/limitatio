@@ -440,13 +440,31 @@ def _conditions(raw: str, words: list[str] | None = None, model: type | None = N
     return out
 
 
+def _ungroup(conds: list) -> list:
+    """`Group` is the grammar's disjunction; `AnyOf` is the contract's.
+
+    Converted at the boundary, so the guard chain and `AllOf` see one shape. A
+    group of one member is unwrapped: the 8B answered single conditions that
+    way, and a one-member disjunction is the surrounding conjunction anyway.
+    """
+    out = []
+    for c in conds:
+        if not isinstance(c, Group):
+            out.append(c)
+        elif len(c.of) == 1:
+            out.append(c.of[0])
+        elif c.of:
+            out.append(AnyOf(of=list(c.of)))
+    return out
+
+
 def _validate(payload: dict, words: list[str] | None, model: type | None = None) -> list:
     if model is not None:
-        return model.model_validate(payload).conditions
+        return _ungroup(model.model_validate(payload).conditions)
     if POINT:
         pointed = Pointed.model_validate(payload).conditions
         return [LEAF.validate_python(_slice(words or [], c)) for c in pointed]
-    return Extracted.model_validate(payload).conditions
+    return _ungroup(Extracted.model_validate(payload).conditions)
 
 
 def _ask(units: list[str]) -> list[list]:
