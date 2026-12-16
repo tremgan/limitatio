@@ -13,6 +13,11 @@ const CASES = [
     name: "Marc Beyeler",
     age: 64,
     trademark: "Opdivo",
+    // The indication, not just the drug. Without it `/check` answers every
+    // block of the preparation, so this patient came back as an `unknown` on
+    // 20461.18 beside a `violated` on 22095.11 -- a dose clause about a
+    // different regimen -- and the one the summary is about was buried.
+    indication_code: "20461.18",
     headline: "First-line renal cell carcinoma, nivolumab with cabozantinib",
     patient: [
       ["Presentation", "64-year-old man, referred from urology after a right radical "
@@ -24,7 +29,9 @@ const CASES = [
       ["Plan", "Nivolumab plus cabozantinib, first line, starting in two weeks at the "
         + "day clinic."],
       ["Not in the letter", "The referral records the histology and the metastatic sites "
-        + "but never states the IMDC risk category, which this block requires."],
+        + "but never states the IMDC risk category, which this block requires, and gives "
+        + "no dose against its \"240 mg alle 2 Wochen\". Two facts short, and the answer "
+        + "names both rather than guessing either."],
     ],
     case: {
       age_years: 64,
@@ -38,6 +45,7 @@ const CASES = [
     name: "Rita Stucki",
     age: 71,
     trademark: "Ninlaro",
+    indication_code: "20593.01",
     headline: "Relapsed multiple myeloma, ixazomib with lenalidomide",
     patient: [
       ["Presentation", "71-year-old woman with a multiple myeloma diagnosed four years "
@@ -59,27 +67,38 @@ const CASES = [
     },
   },
   {
-    id: "keytruda",
+    id: "talzenna",
     name: "Lea Zimmermann",
-    age: 48,
-    trademark: "Keytruda",
-    headline: "Triple-negative breast cancer, already pretreated",
+    age: 47,
+    trademark: "Talzenna",
+    indication_code: "20978.01",
+    headline: "BRCA-mutated breast cancer, with a prior PARP inhibitor",
     patient: [
-      ["Presentation", "48-year-old woman with a locally advanced triple-negative breast "
-        + "carcinoma, no distant metastases."],
-      ["Prior therapy", "Already received neoadjuvant chemotherapy with an anthracycline "
-        + "and a taxane at another centre, with a partial response."],
-      ["Current", "Referred for consideration of pembrolizumab added to further "
-        + "chemotherapy before surgery."],
-      ["Plan", "Pembrolizumab with chemotherapy, neoadjuvant."],
-      ["The problem", "This block is limited to previously untreated disease, and the "
-        + "request records a prior line. The clause is contradicted, not merely absent."],
+      ["Presentation", "47-year-old woman with a locally advanced HER2-negative breast "
+        + "carcinoma carrying a deleterious germline BRCA mutation."],
+      ["Prior therapy", "A taxane, and then a PARP inhibitor at another centre. Both "
+        + "have failed."],
+      ["Current", "Referred for talazoparib monotherapy, prescribed by oncology."],
+      ["Plan", "Talazoparib, single agent."],
+      ["The problem", "Among the conditions this block requires cumulatively is \"Es hat "
+        + "keine vorangehende Behandlung mit PARP-Inhibitoren stattgefunden\", and the "
+        + "request records exactly that. The clause is contradicted, not merely absent, "
+        + "which is the one answer no amount of further paperwork changes."],
     ],
+    // Verbatim from eval/cases/talzenna_prior_parp.json, and it is the
+    // exclusion the paragraph quotes that fails. The page previously showed a
+    // Keytruda patient whose copy described a previously-untreated clause while
+    // the request carried `Chemotherapie`: the compiled predicate for that block
+    // holds no checkpoint-inhibitor exclusion at all, so it answers `unknown` on
+    // a missing risk profile, and the page captioned that as a refusal. This
+    // block refuses, on the clause named, with one indication and no second
+    // block to come back `satisfied` beside it.
     case: {
-      age_years: 48,
-      diagnosis: ["Triple-negatives Mammakarzinom"],
-      prior_therapies: [{ name: "Chemotherapie", outcome: "failed" }],
-      combination_partners: ["Chemotherapie"],
+      age_years: 47,
+      diagnosis: ["Mammakarzinom"],
+      prescriber_specialty: "Onkologie",
+      prior_therapies: [{ name: "PARP-Inhibitoren", outcome: "failed" },
+                        { name: "Taxan", outcome: "failed" }],
     },
   },
 ];
@@ -152,8 +171,11 @@ function render() {
   // Not answered on arrival. The evaluation is the thing being demonstrated,
   // and running it before anyone looks means the bar fills off screen and the
   // result is simply there, which reads as a screenshot rather than a check.
+  // Not `{ once: true }`: a cold start that fails has to be retryable, and
+  // consuming the listener on the first click meant the only way back was to
+  // switch patients and return.
   $("run").addEventListener("click",
-    () => check($("out"), c.trademark, c.case, "d"), { once: true });
+    () => check($("out"), c.trademark, c.case, "d", c.indication_code));
 }
 
 bindTabs($("card"));

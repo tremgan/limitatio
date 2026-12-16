@@ -209,26 +209,39 @@ function showArtifact(d) {
 // tens of milliseconds and the result would otherwise replace the form faster
 // than a reader can see that anything happened. The wait runs *beside* the
 // request rather than after it, so a slow response costs nothing extra.
-async function check(target, trademark, patientCase, prefix) {
+async function check(target, trademark, patientCase, prefix, indicationCode) {
   target.innerHTML = '<div class="block"><div class="lbl">Checking</div>'
     + '<div class="bar"><span></span></div></div>';
   requestAnimationFrame(() => {
     const fill = target.querySelector(".bar span");
     if (fill) fill.style.width = "100%";
   });
-  const [r] = await Promise.all([
-    fetch("/check", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ trademark, case: patientCase }),
-    }),
-    new Promise(done => setTimeout(done, 1000)),
-  ]);
-  if (!r.ok) {
-    const e = await r.json();
-    target.innerHTML = noteHtml("unknown", "not found",
-      typeof e.detail === "string" ? e.detail : JSON.stringify(e.detail));
-    return;
+  // Every failure ends in a rendered answer, because the bar fills to 100% the
+  // moment it is drawn: a thrown fetch left "Checking" on screen under a full
+  // bar for good, which is the one thing this page must not do. A scale-to-zero
+  // container's first request after an idle hour is exactly when it happens, and
+  // an edge 502 is HTML, so `r.json()` throws on the error path too.
+  try {
+    const body = { trademark, case: patientCase };
+    if (indicationCode) body.indication_code = indicationCode;
+    const [r] = await Promise.all([
+      fetch("/check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      new Promise(done => setTimeout(done, 1000)),
+    ]);
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      target.innerHTML = noteHtml("unknown", "not found",
+        typeof e.detail === "string" ? e.detail
+          : e.detail ? JSON.stringify(e.detail) : `the service answered ${r.status}`);
+      return;
+    }
+    target.innerHTML = blocksHtml(await r.json(), prefix);
+  } catch (err) {
+    target.innerHTML = noteHtml("unknown", "no answer",
+      "The service did not answer, so nothing here is a verdict. Try again.");
   }
-  target.innerHTML = blocksHtml(await r.json(), prefix);
 }
