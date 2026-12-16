@@ -55,7 +55,8 @@ jobs:
           from limitatio import store
           d = store.info()
           assert d['snapshot'], 'no snapshot in the database'
-          assert d['blocks'] >= 1000, f\"only {d['blocks']} blocks: the CI sample is loaded\"
+          assert d['blocks'] >= 70 and d['trademarks'] >= 60, \
+              f\"{d['blocks']} blocks over {d['trademarks']} trademarks: the CI sample is loaded\"
           print(f\"{d['blocks']} blocks, snapshot {d['snapshot']}, by {list(d['compilers'])}\")"
         env:
           LIMITATIO_DB_URL: ${{ secrets.LIMITATIO_DB_URL }}
@@ -71,9 +72,15 @@ jobs:
           URL="https://$(az containerapp show -n "$APP" -g "$RG" \
             --query properties.configuration.ingress.fqdn -o tsv)"
           for i in $(seq 1 30); do curl -sf --max-time 10 "$URL/healthz" && break; sleep 5; done
-          # Four digits. `[0-9]\{2,\}` was two, so the 52-record CI sample --
-          # the one thing this step exists to catch, and the one that has
-          # actually reached production -- passed the gate that rejects it.
-          curl -sf --max-time 20 "$URL/healthz" | tee /dev/stderr | grep -q '"blocks":[0-9]\{4,\}' \
-            || { echo "::error::healthz reports too few blocks - the sample artifact shipped"; exit 1; }
+          # Against the preview that is actually deployed, not the whole corpus.
+          # `[0-9]\{2,\}` admitted the 52-record CI sample, which is the one
+          # thing this step exists to catch and has reached production once;
+          # four digits went the other way and refused the 76-block preview the
+          # README documents, failing every deploy. Trademarks separate the two
+          # cleanly -- 25 for the sample, 67 for the preview -- so the gate
+          # reads that instead of guessing from a block count. Raise both
+          # numbers when the full corpus is loaded.
+          curl -sf --max-time 20 "$URL/healthz" | tee /dev/stderr \
+            | grep -qE '"blocks":[0-9]{3,}|"trademarks":(6[0-9]|[7-9][0-9]|[0-9]{3,})' \
+            || { echo "::error::healthz reports too few preparations - the sample artifact shipped"; exit 1; }
           echo "$URL" >> "$GITHUB_STEP_SUMMARY"
