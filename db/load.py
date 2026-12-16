@@ -14,10 +14,24 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 
 import psycopg
 from limitatio_core.schema import Limitatio
 from psycopg.types.json import Json
+
+#: A publication month, and the only shape `snapshot.month` may take.
+#:
+#: `store.CURRENT` picks what the site serves with `ORDER BY month DESC` over
+#: TEXT, so the lexical order is the chronological order only while every month
+#: has this shape. One that does not sorts above every real month and silently
+#: becomes current: an artifact named `pred-check.json.gz` loaded as the month
+#: `pred-check`, which outranks `2026-12` on the first character, and the live
+#: site served 52 sample blocks until the row was deleted.
+#:
+#: The month is derived from a filename, so it is caller input and belongs here
+#: rather than only in whatever script happens to call `load`.
+MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 #: kind -> (table, the columns that kind carries beyond the base row)
 KIND_TABLE = {
@@ -84,6 +98,8 @@ def load(records: list[Limitatio], month: str, conn, meta: dict | None = None) -
     blocks a model run was scored on carry its name and the remainder carry the
     rules, so one name for the file would overstate what the model produced.
     """
+    if not MONTH.match(month or ""):
+        raise ValueError(f"snapshot month must be YYYY-MM, not {month!r}")
     meta = meta or {}
     with conn.cursor() as cur:
         cur.execute(
@@ -141,6 +157,13 @@ def main() -> None:
         rows = json.load(f)
     records = [Limitatio.model_validate(r) for r in rows]
     month = a.month or a.artifact.name.removeprefix("predicates-").removesuffix(".json.gz")
+    # Before connecting, so a mistyped --out fails at the terminal rather than
+    # inside a transaction against whatever LIMITATIO_DB_URL points at.
+    if not MONTH.match(month):
+        raise SystemExit(
+            f"'{month}' is not a publication month. The snapshot is named from the "
+            "filename, so pass --month YYYY-MM for an artifact named anything else."
+        )
 
     with psycopg.connect(dsn()) as conn:
         stats = load(records, month, conn)
