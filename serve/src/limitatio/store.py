@@ -8,11 +8,22 @@ milliseconds and makes a new monthly snapshot visible the moment it lands,
 with no redeploy and no cache to invalidate.
 """
 
+import functools
 import os
+import pathlib
+import tomllib
 
 from limitatio_core.schema import Limitatio
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
+
+#: Which runs may answer, best first. Shipped inside the package, so the choice
+#: travels with the release that was reviewed rather than with the environment
+#: that started the container. LIMITATIO_SERVING points at another file, which
+#: is how a test or a one-off serves a different run.
+SERVING = pathlib.Path(
+    os.environ.get("LIMITATIO_SERVING", pathlib.Path(__file__).parent / "serving.toml")
+)
 
 #: Routes are sync, so FastAPI runs them in a threadpool and the connection is
 #: shared across threads. Built lazily to keep import side-effect free.
@@ -41,20 +52,41 @@ def _rows(sql: str, args: tuple = ()) -> list[dict]:
 #: without restarting the process.
 CURRENT = "(SELECT id FROM snapshot ORDER BY month DESC LIMIT 1)"
 
-#: Which compiler serves. The database holds several runs of the same snapshot
-#: so they can be compared, and a query over the snapshot alone would return
-#: one block once per run. LIMITATIO_COMPILER names the run of record; it
-#: matches a prefix, so `union` selects the Apertus union without repeating the
-#: model string. Unset serves every run, which is correct only while the runs
-#: are disjoint.
+@functools.cache
+def runs() -> list[str]:
+    """The run names that may answer, best first, from `serving.toml`.
+
+    Cached, because it is read per query and a file the image ships cannot
+    change under a running process. An empty list, or no file at all, serves
+    every run -- which is what a database holding one run means, and what a
+    developer pointing at a scratch load gets without writing a config.
+
+    LIMITATIO_COMPILER still wins when it is set. It names one prefix, and it
+    is the override for an experiment, not the place the decision lives.
+    """
+    env = os.environ.get("LIMITATIO_COMPILER", "").strip()
+    if env:
+        return [env]
+    if not SERVING.exists():
+        return []
+    doc = tomllib.loads(SERVING.read_text(encoding="utf-8"))
+    return [str(r) for r in doc.get("serve", {}).get("runs", []) if str(r).strip()]
+
+
 def _run_filter() -> tuple[str, tuple]:
-    """The clause and its argument, kept together so the two cannot drift."""
-    want = os.environ.get("LIMITATIO_COMPILER", "").strip()
+    """The clause and its arguments, kept together so the two cannot drift.
+
+    A prefix match, so a run name carrying a model string need not be repeated
+    in full. The configured runs partition the snapshot today, so this filters
+    and does not rank: two runs that both compiled one text would both answer,
+    and `serving.toml` records what to do about that if it ever happens.
+    """
+    want = runs()
     if not want:
         return "", ()
     return (
-        " AND l.run_id IN (SELECT id FROM compiler_run WHERE name LIKE %s)",
-        (want + "%",),
+        " AND l.run_id IN (SELECT id FROM compiler_run WHERE name LIKE ANY(%s))",
+        ([r + "%" for r in want],),
     )
 
 
@@ -129,6 +161,11 @@ def info() -> dict:
         "blocks": totals["blocks"],
         "trademarks": totals["trademarks"],
         "compilers": {r["compiler"]: r["records"] for r in rows},
+        # What this process was told to serve, beside what it actually found.
+        # Empty means every run. The interesting case is a configured run with
+        # no records against it: the month loaded without the compiler of
+        # record, and the counts above are its fallback answering alone.
+        "serving": runs(),
     }
 
 
