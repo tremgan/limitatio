@@ -17,8 +17,8 @@ import pathlib
 from limitatio_core.schema import AllOf, Limitatio, Node
 from pydantic import TypeAdapter, ValidationError
 
-from .. import segment
-from ..lake import text_hash
+from .. import segment, spans
+from ..artifact import text_hash
 from . import baseline
 
 _NODE = TypeAdapter(Node)
@@ -26,8 +26,10 @@ _NODE = TypeAdapter(Node)
 NAME = "replay"
 #: text_hash -> the conditions that run predicted for it
 _PRED: dict[str, list[dict]] = {}
-#: blocks whose prediction carried a node this schema no longer accepts
+#: blocks whose prediction carried a node this schema does not accept
 DROPPED: list[str] = []
+#: blocks whose prediction failed span verification, answered by the rules
+FELL_BACK: list[str] = []
 
 
 def use(path: pathlib.Path) -> dict:
@@ -36,6 +38,7 @@ def use(path: pathlib.Path) -> dict:
     blob = json.loads(pathlib.Path(path).read_text())
     _PRED.clear()
     DROPPED.clear()
+    FELL_BACK.clear()
     for r in blob["rows"]:
         _PRED[r["text_hash"]] = r.get("pred") or []
     NAME = blob["meta"]["name"]
@@ -58,9 +61,22 @@ def _entry(h: str) -> AllOf | None:
 
 
 def compile_block(block: dict) -> Limitatio:
-    """The replayed run owns `entry` and the rules own the rest of the shell."""
+    """The replayed run owns `entry` and the rules own the rest of the shell.
+
+    A predicted span that is not in the source fails `spans.verify`, and
+    `build.compile_all` then drops the block whole. Dropping it would serve
+    nothing for that drug, so the rules answer instead and the block keeps its
+    rule-based conditions. Measured over the gold set, this is 11 texts.
+    """
     lim = baseline.compile_block(block)
     h = text_hash(segment.plain(block.get("description") or ""))
     if h not in _PRED:
         return lim
-    return lim.model_copy(update={"entry": _entry(h), "compiler": NAME})
+    entry = _entry(h)
+    if entry is None:
+        return lim
+    bad = (spans.verify(entry, lim.text) + spans.unsupported(entry) + spans.vacuous(entry))
+    if bad:
+        FELL_BACK.append(lim.trademark)
+        return lim
+    return lim.model_copy(update={"entry": entry, "compiler": NAME})

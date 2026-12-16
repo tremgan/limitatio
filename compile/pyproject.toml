@@ -9,9 +9,7 @@ authors = [{ name = "Remi Tregan" }]
 # The serving distribution is deliberately absent: the two halves share the
 # core and nothing else, so this image cannot import the API even by accident.
 dependencies = [
-    "deltalake>=0.22",
     "limitatio-core",
-    "pyarrow>=17",
     # `limitatio-score` resamples blocks through scipy.stats.bootstrap rather
     # than a hand-rolled loop. Both arrive with mlflow anyway, and neither
     # reaches the serving image, which depends on none of this.
