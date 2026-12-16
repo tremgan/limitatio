@@ -15,9 +15,7 @@ physician, before they spend five hours writing a cost-coverage request under
 Art. 71a-d KVV, whether they need to file one at all and what it has to
 contain.[^legal]
 
-**Live:** <https://www.limitatio.ch> — and three worked examples at
-<https://www.limitatio.ch/demo>, one per verdict, with synthetic patients and
-real federal texts.
+**Live:** <https://www.limitatio.ch/demo>
 
 The site currently serves a preview: 67 of the 1,288 preparations on the
 Spezialitätenliste, compiled by the rule-based compiler. A preparation outside
