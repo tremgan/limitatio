@@ -92,9 +92,16 @@ def main() -> None:
     print(" ".join(f"{k}={v}" for k, v in m.items() if k != "gold_sha256"), flush=True)
     preds = predict(rows, a.compiler)
     m["only"] = a.only or "all"
-    # Answers whose tail the output budget cut off. The conditions before the
-    # cut are kept, so this is the count of blocks that may be missing some.
+    # What the run lost, by cause, because a file that reports none of it reads
+    # as a run that lost nothing. `truncated` is the output budget: the tail was
+    # cut and the conditions before the cut are kept. `rejected` is a complete
+    # answer the contract refused, which calls for a narrower grammar rather
+    # than a bigger budget. `failed` is a call that raised and returned nothing,
+    # which only the pydantic_ai backend produces -- see `llm.FAILED`, and do
+    # not compare two backends on recall without reading all three.
     m["truncated"] = llm.TRUNCATED
+    m["rejected"] = llm.REJECTED
+    m["failed"] = llm.FAILED
     out = a.out or pathlib.Path(f"eval/preds-{m['name'].replace('/', '_').replace(':', '-')}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"meta": m, "rows": preds}, ensure_ascii=False, indent=1) + "\n")
