@@ -49,3 +49,18 @@ jobs:
           for m in ('torch', 'vllm'):
               assert importlib.util.find_spec(m) is None, m + ' leaked into the serving image'
           print('serving image is clean')"
+
+      # Asserted inside the image rather than against the Dockerfile, because
+      # what matters is where `vocab._dir()` resolves at runtime. An empty
+      # vocabulary is not an error: `Severity.check` falls through to a
+      # substring test and starts approving the grades it exists to refuse.
+      - name: Serving image carries the closed vocabularies
+        run: |
+          docker run --rm limitatio-serve python -c "
+          from limitatio_core import vocab
+          from limitatio_core.schema import Case, Severity
+          assert vocab.specialties(), 'no specialty vocabulary in the image'
+          assert vocab.grades('NYHA'), 'no severity scales in the image'
+          assert Severity(span='x', level='schwer').check(Case(severity='mittelschwerer Verlauf')) is False, \
+              'a moderate case satisfied a severe clause: the vocabulary is not loaded'
+          print(f'{len(vocab.specialties())} specialty forms, NYHA {vocab.grades(\"NYHA\")}')"
