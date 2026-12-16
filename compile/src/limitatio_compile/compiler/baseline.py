@@ -125,4 +125,5 @@ def compile_block(block: dict) -> Limitatio:
         ],
         requires_cost_approval=bool(routed.get("cost_approval")),
         transmit_code=segment.transmit_code(html),
+        compiler=NAME,
     )

@@ -126,7 +126,7 @@ def test_a_line_of_therapy_below_the_first_is_not_a_patient():
 )
 def test_negation_never_inverts_a_miss_it_cannot_interpret(clause, case):
     assert verdict(clause, case) == "unknown"
-    assert report(AllOf(of=[clause]), case)["missing"] == [clause.span]
+    assert [m["span"] for m in report(AllOf(of=[clause]), case)["missing"]] == [clause.span]
 
 
 def test_an_unstated_prior_outcome_is_a_missing_fact_not_agreement():
@@ -184,7 +184,10 @@ def test_a_satisfied_verdict_reports_nothing_outstanding():
     r = report(AnyOf(of=[Diagnosis(span="Chorea Huntington", any_of=["Chorea Huntington"]),
                          Diagnosis(span="Morbus Parkinson", any_of=["Morbus Parkinson"])]),
                Case(diagnosis=["Chorea Huntington"]))
-    assert r == {"verdict": "satisfied", "violated": [], "missing": []}
+    assert (r["verdict"], r["violated"], r["missing"]) == ("satisfied", [], [])
+    # The conditions themselves are still reported: a satisfied verdict has
+    # nothing outstanding, which is not the same as having nothing to show.
+    assert [c["verdict"] for c in r["conditions"]] == ["satisfied", "violated"]
 
 
 # --- it must not refuse what the prose allows --------------------------------

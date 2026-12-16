@@ -4,6 +4,21 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    # The API tests query Postgres. The store is four SQL statements, and
+    # mocking it would only test the mock. `db/schema.sql` is applied per
+    # session by tests/conftest.py.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      LIMITATIO_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
@@ -22,9 +37,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
       - run: uv sync
-      # No dataset in the repo, so the serving export is built from the sample
-      # before the image that carries it.
-      - run: uv run limitatio-build --snapshot tests/fixtures/sl-sample.json.gz --no-lake
       # The serving image builds and carries no compile-side code. The compile
       # half ships as a wheel, not an image, so the dependency graph is what
       # proves its boundary: see tests/test_boundary.py.

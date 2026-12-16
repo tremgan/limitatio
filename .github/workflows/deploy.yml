@@ -14,7 +14,7 @@ on:
 
 env:
   RG: limitatio-fr
-  APP: limitatio
+  APP: limitatio-site
   ACR: ca999e20d885acr
   STORAGE: limitatiolakedf746d
 
@@ -46,20 +46,19 @@ jobs:
           docker build -t "$ACR.azurecr.io/limitatio:${GITHUB_SHA::7}" .
           docker push "$ACR.azurecr.io/limitatio:${GITHUB_SHA::7}"
 
-      # The refresh job compiled that blob against whatever the contract was
-      # then, and `store.load` validates every record with no error path, so one
-      # record the current schema cannot parse takes the whole service down at
-      # startup. Checked inside the image that will actually run it, before any
-      # traffic moves: merging the prior_therapy change against a blob compiled
-      # before it would have failed here instead of in production, where
-      # `containerapp update` replaces the live revision immediately.
-      - name: The image can load the artifact it carries
+      # What breaks a deploy is a database the revision cannot reach or a
+      # snapshot it cannot read. Checked against the real database, inside the
+      # image that will serve it, before any traffic moves.
+      - name: The image can read the database it will serve
         run: |
-          docker run --rm "$ACR.azurecr.io/limitatio:${GITHUB_SHA::7}" python -c "
+          docker run --rm -e LIMITATIO_DB_URL "$ACR.azurecr.io/limitatio:${GITHUB_SHA::7}" python -c "
           from limitatio import store
-          blocks = store.load()
-          assert len(blocks) >= 1000, f'only {len(blocks)} blocks, the sample artifact shipped'
-          print(f'{len(blocks)} blocks load against the current contract')"
+          d = store.info()
+          assert d['snapshot'], 'no snapshot in the database'
+          assert d['blocks'] >= 50, f\"only {d['blocks']} blocks\"
+          print(f\"{d['blocks']} blocks, snapshot {d['snapshot']}, by {list(d['compilers'])}\")"
+        env:
+          LIMITATIO_DB_URL: ${{ secrets.LIMITATIO_DB_URL }}
 
       - name: Roll the container app
         run: |
@@ -72,6 +71,6 @@ jobs:
           URL="https://$(az containerapp show -n "$APP" -g "$RG" \
             --query properties.configuration.ingress.fqdn -o tsv)"
           for i in $(seq 1 30); do curl -sf --max-time 10 "$URL/healthz" && break; sleep 5; done
-          curl -sf --max-time 20 "$URL/healthz" | tee /dev/stderr | grep -q '"blocks":[0-9]\{3,\}' \
+          curl -sf --max-time 20 "$URL/healthz" | tee /dev/stderr | grep -q '"blocks":[0-9]\{2,\}' \
             || { echo "::error::healthz reports too few blocks - the sample artifact shipped"; exit 1; }
           echo "$URL" >> "$GITHUB_STEP_SUMMARY"

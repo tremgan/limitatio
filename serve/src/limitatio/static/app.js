@@ -1,14 +1,8 @@
-// The form over /check and a renderer for the three-valued answer. No
-// framework and no build step: the whole client is this file.
-const $ = i => document.getElementById(i);
+// The form over /check. Rendering the answer lives in render.js, which /demo
+// loads too, so the two pages cannot show the same verdict differently.
 const list = v => v.trim() ? v.split(",").map(s => s.trim()).filter(Boolean) : null;
-// Spans are verbatim German copied out of the federal text, so they reach the
-// page as data, never as markup.
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-fetch("/healthz").then(r => r.json())
-  .then(d => { $("art").textContent = d.artifact + " · " + d.blocks + " blocks"; });
+fetch("/healthz").then(r => r.json()).then(showArtifact).catch(() => {});
 
 $("tm").addEventListener("input", async e => {
   const q = e.target.value.trim();
@@ -23,12 +17,56 @@ $("copy").addEventListener("click", async () => {
   setTimeout(() => { $("copy").textContent = "Copy prompt"; }, 1400);
 });
 
-// Same shape as a verdict block, because a refusal to answer is an answer.
-const note = (cls, label, text) => {
-  $("out").innerHTML = `<div class="block"><div class="head">` +
-    `<span class="verdict ${cls}">${esc(label)}</span></div>` +
-    `<p>${esc(text)}</p></div>`;
+const FIELDS = {
+  age_years: "age", line_of_therapy: "line", planned_dose_mg: "mg",
+  planned_dose_per: "per", risk_profile: "risk", severity: "sev",
+  prescriber_specialty: "spec",
 };
+
+// Fills the form from a case handed over by /demo, which is where the worked
+// examples live now.
+function fill(ex) {
+  // The JSON box overrides the form, so filling has to clear it or it would
+  // leave fields on screen that the request then ignores.
+  $("json").value = "";
+  for (const id of ["age", "line", "partners", "prior", "dx", "mg", "risk", "sev", "spec"]) {
+    $(id).value = "";
+  }
+  $("per").value = "";
+  $("tm").value = ex.trademark;
+  for (const [key, id] of Object.entries(FIELDS)) {
+    if (ex.case[key] !== undefined) $(id).value = ex.case[key];
+  }
+  // "-" is the form's sentinel for an explicitly empty list, which is a
+  // violation of a combination clause rather than a gap.
+  if (ex.case.combination_partners) {
+    $("partners").value = ex.case.combination_partners.length
+      ? ex.case.combination_partners.join(", ") : "-";
+  }
+  if (ex.case.prior_therapies) {
+    $("prior").value = ex.case.prior_therapies.map(p => p.name).join(", ");
+  }
+  if (ex.case.diagnosis) $("dx").value = ex.case.diagnosis.join(", ");
+}
+
+
+// A case handed over from /demo, so "open this one in the checker" lands on a
+// filled form with its answer already on screen rather than on an empty one.
+(function fromHash() {
+  if (!location.hash.startsWith("#case=")) return;
+  let handed;
+  try {
+    handed = JSON.parse(decodeURIComponent(location.hash.slice(6)));
+  } catch {
+    return;
+  }
+  if (!handed || !handed.trademark) return;
+  fill(handed);
+  check($("out"), handed.trademark, handed.case, "b");
+})();
+
+
+
 
 $("f").addEventListener("submit", async e => {
   e.preventDefault();
@@ -37,12 +75,20 @@ $("f").addEventListener("submit", async e => {
   const raw = $("json").value.trim();
   if (raw) {
     let p;
-    try { p = JSON.parse(raw); } catch (err) { return note("violated", "bad json", err.message); }
+    try {
+      p = JSON.parse(raw);
+    } catch (err) {
+      $("out").innerHTML = noteHtml("violated", "bad json", err.message);
+      return;
+    }
     const given = p.case || p;             // accept {trademark,case} or a bare case
     if (p.trademark) tm = p.trademark;
-    if (!tm) return note("unknown", "no preparation",
-      "Give a trademark in the JSON or in the field above.");
-    return send(tm, given);
+    if (!tm) {
+      $("out").innerHTML = noteHtml("unknown", "no preparation",
+        "Give a trademark in the JSON or in the field above.");
+      return;
+    }
+    return check($("out"), tm, given, "b");
   }
   if ($("age").value) c.age_years = +$("age").value;
   if ($("line").value) c.line_of_therapy = +$("line").value;
@@ -55,28 +101,7 @@ $("f").addEventListener("submit", async e => {
   if ($("risk").value.trim()) c.risk_profile = $("risk").value.trim();
   if ($("sev").value.trim()) c.severity = $("sev").value.trim();
   if ($("spec").value.trim()) c.prescriber_specialty = $("spec").value.trim();
-  return send(tm, c);
+  return check($("out"), tm, c, "b");
 });
 
-async function send(tm, c) {
-  $("out").innerHTML = '<div class="block">checking…</div>';
-  const r = await fetch("/check", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ trademark: tm, case: c }),
-  });
-  if (!r.ok) {
-    const e = await r.json();
-    return note("unknown", "not found",
-      typeof e.detail === "string" ? e.detail : JSON.stringify(e.detail));
-  }
-  const d = await r.json();
-  $("out").innerHTML = d.blocks.map(b => `<div class="block">
-     <div class="head"><span class="verdict ${b.verdict}">${esc(b.verdict)}</span>
-     <span class="meta">${esc(b.indication_code || "")} &nbsp;valid from ${esc(b.valid_from || "—")}</span></div>
-     ${b.violated.length ? '<div class="lbl">Contradicted by the request</div>' + b.violated.map(s => `<div class="span v">${esc(s)}</div>`).join("") : ""}
-     ${b.missing.length ? '<div class="lbl">Not stated in the request</div>' + b.missing.map(s => `<div class="span m">${esc(s)}</div>`).join("") : ""}
-     ${b.requires_cost_approval ? '<div class="lbl">Requires prior cost approval (Kostengutsprache)</div>' : ""}
-   </div>`).join("") ||
-    '<div class="block">No block of this preparation carries a compiled condition.</div>';
-}
+bindTabs($("out"));

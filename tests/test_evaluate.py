@@ -1,7 +1,7 @@
 """Kleene semantics, then the property test over the live corpus."""
 
 
-from limitatio import synth
+import synth
 from limitatio_core.evaluate import evaluate, report
 from limitatio_core.schema import Age, AllOf, AnyOf, Case, CombinationPartner, DoseCeiling
 
@@ -69,8 +69,9 @@ def test_a_lab_threshold_reads_the_case_values():
 def test_report_lists_violated_and_missing():
     r = report(AllOf(of=[A, C]), Case(age_years=12))
     assert r["verdict"] == "violated"
-    assert r["violated"] == ["Erwachsenen"]
-    assert r["missing"] == ["in Kombination mit Nivolumab"]
+    assert r["violated"] == [{"span": "Erwachsenen", "kind": "age"}]
+    assert r["missing"] == [{"span": "in Kombination mit Nivolumab",
+                             "kind": "combination_partner"}]
 
 
 def test_property_ablate_and_violate_every_leaf(compiled):
@@ -143,7 +144,8 @@ def test_a_negated_condition_inverts_but_keeps_unknown_unknown():
     assert evaluate(forbidden, had_it) is False
     assert evaluate(forbidden, had_none) is True
     assert evaluate(forbidden, Case()) is None
-    assert report(forbidden, Case())["missing"] == ["Keine vorherige systemische Behandlung"]
+    assert report(forbidden, Case())["missing"] == [
+        {"span": "Keine vorherige systemische Behandlung", "kind": "prior_therapy"}]
     assert report(forbidden, had_it)["verdict"] == "violated"
 
 
@@ -166,7 +168,8 @@ def test_a_negated_concept_cannot_be_satisfied_by_a_lexical_miss():
     unresolvable = Case(prior_therapies=[PriorTherapyRecord(name="Vismodegib")])
 
     assert evaluate(forbidden, unresolvable) is None
-    assert report(forbidden, unresolvable)["missing"] == [forbidden.span]
+    assert report(forbidden, unresolvable)["missing"] == [
+        {"span": forbidden.span, "kind": "prior_therapy"}]
     assert evaluate(forbidden, Case(prior_therapies=[])) is True
     assert evaluate(forbidden, Case(prior_therapies=[PriorTherapyRecord(name="Hedgehog-Signalweg-Inhibitor")])) is False
 
@@ -184,7 +187,8 @@ def test_a_negated_class_the_vocabulary_resolves_is_decided_not_abstained():
     )
     had_one = Case(prior_therapies=[PriorTherapyRecord(name="Prednison")])
     assert evaluate(forbidden, had_one) is False
-    assert report(forbidden, had_one)["violated"] == [forbidden.span]
+    assert report(forbidden, had_one)["violated"] == [
+        {"span": forbidden.span, "kind": "prior_therapy"}]
 
 
 def test_a_negated_scalar_still_decides_because_the_comparison_settles_it():

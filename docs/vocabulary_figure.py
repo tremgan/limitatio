@@ -19,6 +19,7 @@ tried first and cut through the middle of the letters.
 """
 import json
 import pathlib
+import re
 import sys
 from xml.sax.saxutils import escape
 
@@ -36,6 +37,8 @@ SANS = ("Inter, 'IBM Plex Sans', 'Source Sans 3', system-ui, -apple-system, "
 FONT = ("'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "
         "'DejaVu Sans Mono', monospace")
 
+COLOR: dict[str, str] = {}
+
 INK = "#111827"       # the body, and text on a tint
 HEAD = "#0F172A"
 MUTED = "#64748B"
@@ -51,17 +54,22 @@ NEUTRAL = "#94A3B8"   # the tint an overlap takes instead of a split
 # partner sits directly above diagnosis, age beside line of therapy, and line
 # of therapy overlaps prior therapy, so those three pairs are placed furthest
 # apart.
-COLOR = {
-    "diagnosis": "#2563EB",             # blue
-    "combination_partner": "#EA580C",   # orange
-    "age": "#7C3AED",                   # violet
-    "prior_therapy": "#059669",         # emerald
-    "severity": "#DC2626",              # red
-    "dose_ceiling": "#C026D3",          # fuchsia
-    "risk_profile": "#0891B2",          # cyan
-    "lab_value": "#4F46E5",             # indigo
-    "prescriber_specialty": "#0D9488",  # teal
-}
+def _kind_colours() -> dict[str, str]:
+    """The nine kind colours, read from the app's stylesheet.
+
+    The figure is the README's argument that a colour means a kind, so its
+    tints have to be the ones the running page uses. `style.css` is the
+    source, and a second copy here would be free to drift from it.
+    """
+    css = (pathlib.Path(__file__).resolve().parents[1]
+           / "serve/src/limitatio/static/style.css").read_text(encoding="utf-8")
+    found = dict(re.findall(r"\.k-([a-z_]+)\s*\{[^}]*--kind:\s*(#[0-9A-Fa-f]{6})", css))
+    missing = set(LABEL) - set(found)
+    if missing:
+        raise SystemExit(f"style.css has no --kind for: {sorted(missing)}")
+    return found
+
+
 LABEL = {
     "diagnosis": "Diagnosis",
     "age": "Age",
@@ -188,6 +196,7 @@ def pill(x, y, text, measure):
 
 
 def main() -> None:
+    COLOR.update(_kind_colours())
     gold = json.loads(pathlib.Path("eval/gold.json").read_text())
     block = next(b for b in gold if b["trademark"].startswith(TRADEMARK))
     text, conds = block["text"], block["conditions"]

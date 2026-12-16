@@ -517,6 +517,11 @@ class Limitatio(BaseModel):
     cross_refs: list[CrossReference] = []
     requires_cost_approval: bool = False
     transmit_code: str | None = None
+    #: Which compiler produced `entry`. Defaulted rather than required, so an
+    #: artifact written before this field still loads; blank means the rules.
+    #: The README's caveat is about provenance, so a mixed artifact has to be
+    #: able to say per record which half of it a reader is looking at.
+    compiler: str = ""
 
 
 class PriorTherapyRecord(BaseModel):

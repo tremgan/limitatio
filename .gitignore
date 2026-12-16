@@ -29,3 +29,6 @@ CLAUDE.md
 
 # Secrets and local settings. `.env.example` documents the names.
 .env
+
+# Working notes, not part of the project.
+next_ideas.md

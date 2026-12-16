@@ -41,7 +41,7 @@ def test_patient_fails_both_cabometyx_indications(predicates):
 def test_the_failing_clause_is_the_prior_vegf_therapy(predicates):
     fix = json.loads(FIX.read_text())
     r = report(predicates("Cabometyx")["20708.01"].entry, Case(**fix["case"]))
-    assert any("VEGF" in s for s in r["violated"]), r
+    assert any("VEGF" in v["span"] for v in r["violated"]), r
 
 
 def test_general_block_carries_the_cost_approval_requirement(compiled):

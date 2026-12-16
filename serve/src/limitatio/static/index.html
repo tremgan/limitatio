@@ -10,16 +10,17 @@
 <div class="page">
 
   <header class="hdr">
-    <span>Limitatio</span>
-    <span>Spezialitätenliste · BAG</span>
-    <span id="art"></span>
-    <span>Synthetic cases only</span>
+    <span><b>Limitatio</b> coverage checker</span>
+    <span><a href="/demo">See a worked example</a></span>
+    <span id="art">Loading the compiled Spezialitätenliste</span>
   </header>
 
-  <h1>Inside<br>the<br><span class="red">limitatio?</span></h1>
+  <h1><span class="accent">limitatio</span></h1>
 
-  <p class="big-sub">In Switzerland a <b>limitatio</b> — marked with an <b>L</b> in the
-  Federal Office of Public Health's Spezialitätenliste — is a condition on when basic
+  <p class="preview" id="preview">Preview: a subset of the Spezialitätenliste is loaded.</p>
+
+  <p class="big-sub">In Switzerland a <b>limitatio</b>, marked with an <b>L</b> in the
+  Federal Office of Public Health's Spezialitätenliste, is a condition on when basic
   health insurance (OKP) covers a prescription. Does this prescription fall inside the
   one attached to its entry?</p>
 
@@ -27,11 +28,14 @@
     <b>Synthetic cases only.</b> Do not enter data about a real patient. This is a
     public demonstration, not a clinical tool, and it is neither medical nor legal
     advice.<br><br>
-    A <span class="red">satisfied</span> verdict means no violation was found among the
-    conditions the compiler extracted — and it extracts about half of them.
+    A <span class="accent">satisfied</span> verdict means no violation was found among the
+    conditions the compiler extracted, and it extracts about half of them.
   </aside>
 
-  <div class="red-bar"></div>
+  <p class="hint">Not sure how to use this? <a href="/demo">Three worked patients</a>
+  show a complete request, an incomplete one and a refusal.</p>
+
+  <div class="accent-bar"></div>
 
   <section class="section">
     <h2><span class="num">01</span>Build the case from a patient summary</h2>
@@ -100,7 +104,7 @@ Patient summary:
       <div class="field"><label class="k" for="line">Line of therapy</label>
         <input class="input" id="line" type="number" placeholder="2"></div>
       <div class="field"><label class="k" for="partners">Combination partners</label>
-        <input class="input" id="partners" placeholder="Nivolumab — empty = none"></div>
+        <input class="input" id="partners" placeholder="Nivolumab, or - for none"></div>
       <div class="field"><label class="k" for="prior">Prior therapies</label>
         <input class="input" id="prior" placeholder="comma separated"></div>
       <div class="field"><label class="k" for="dx">Diagnosis</label>
@@ -109,7 +113,7 @@ Patient summary:
         <input class="input" id="mg" type="number" step="any" placeholder="60"></div>
       <div class="field"><label class="k" for="per">per</label>
         <select class="input" id="per">
-          <option value="">—</option>
+          <option value="">not stated</option>
           <option value="day">day</option>
           <option value="week">week</option>
           <option value="month">month</option>
@@ -122,7 +126,9 @@ Patient summary:
       <div class="field"><label class="k" for="spec">Prescriber specialty</label>
         <input class="input" id="spec" placeholder="Onkologie"></div>
       <datalist id="tms"></datalist>
-      <div class="field submit"><button class="btn">Check</button></div>
+      <div class="field submit">
+        <button class="btn">Check</button>
+      </div>
     </form>
   </section>
 
@@ -138,6 +144,7 @@ Patient summary:
   </footer>
 
 </div>
+<script src="/static/render.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

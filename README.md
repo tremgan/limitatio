@@ -15,8 +15,13 @@ physician, before they spend five hours writing a cost-coverage request under
 Art. 71a-d KVV, whether they need to file one at all and what it has to
 contain.[^legal]
 
-**Live:**
-<https://limitatio.ashycliff-ae61fd0b.francecentral.azurecontainerapps.io>
+**Live:** <https://www.limitatio.ch> — and three worked examples at
+<https://www.limitatio.ch/demo>, one per verdict, with synthetic patients and
+real federal texts.
+
+The site currently serves a preview: 67 of the 1,288 preparations on the
+Spezialitätenliste, compiled by the rule-based compiler. A preparation outside
+that set answers "no limitation found" because it is not loaded.
 
 ## The vocabulary
 
@@ -166,9 +171,10 @@ compile side carries no fastapi and the serving image no torch.
 `tests/test_boundary.py` asserts it in both directions.
 
 ```
-core/     limitatio-core      the predicate schema and artifact paths. pydantic, nothing else
-compile/  limitatio-compile   pulls the SL, compiles prose to predicates, writes the artifact
-serve/    limitatio           reads the artifact, evaluates a case, serves the API
+core/     limitatio-core      the predicate schema and shared paths. pydantic, nothing else
+compile/  limitatio-compile   pulls the SL, compiles prose to predicates, writes the export
+db/       schema.sql, load.py the Postgres schema and the loader that fills it
+serve/    limitatio           queries Postgres, evaluates a case, serves the API
 ```
 
 ```
@@ -181,9 +187,10 @@ segments tagged condition | obligation | payment | cost_approval | transmit | cr
    │  build.py      reject an unverifiable compile, write the artifact
    ▼  lake.py       MERGE into Delta, prune delistings, export
 Delta table (local, or ADLS Gen2)   ◄── system of record, time travel
+   │  db/load.py    walk the predicate tree, insert base row + one row per kind
    ▼
-predicates-YYYY-MM.json.gz   ◄── the boundary. nothing crosses it but JSON
-   │  store.py      load and index by trademark
+Postgres   ◄── the boundary. the halves share a database, not an import
+   │  store.py      SELECT by trademark, per request
    ▼  evaluate.py   + Case → satisfied | violated | unknown, with spans
 api.py              /check, /qualifying, /healthz
 ```
