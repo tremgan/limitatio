@@ -10,7 +10,7 @@ import pathlib
 
 
 def data_dir() -> pathlib.Path:
-    return pathlib.Path(os.environ.get("LIMITATIO_DATA", "data"))
+    return pathlib.Path(os.environ.get("LIMITATIO_DATA") or "data")
 
 
 def artifact_path(month: str) -> pathlib.Path:

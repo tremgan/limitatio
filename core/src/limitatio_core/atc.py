@@ -154,8 +154,8 @@ def default() -> "Atc | None":
     Serving must work without it: an evaluator that refuses to answer because a
     data file is absent is worse than one that falls back to lexical matching.
     """
-    drugs = pathlib.Path(os.environ.get("LIMITATIO_DATA", "data")) / "atc-drugs.json"
-    vocab = pathlib.Path(os.environ.get("LIMITATIO_VOCAB", "vocab"))
+    drugs = pathlib.Path(os.environ.get("LIMITATIO_DATA") or "data") / "atc-drugs.json"
+    vocab = pathlib.Path(os.environ.get("LIMITATIO_VOCAB") or "vocab")
     classes = vocab / "atc-classes.json"
     if not (drugs.exists() and classes.exists()):
         return None

@@ -41,3 +41,29 @@ def test_the_environment_beats_the_file(tmp_path):
 def test_no_env_file_is_not_an_error(tmp_path):
     found, value = run(tmp_path)
     assert found == "" and value == "<unset>"
+
+
+#: Every optional key in `.env.example`, which the file ships blank: copying it
+#: to `.env` puts an empty string in the environment for each, and a `get`
+#: default does not fire on one. `Path("")` is the working directory, which
+#: exists, so the failure is not a missing file but a read against a directory.
+BLANK = (
+    "import limitatio_core, pathlib;"
+    "from limitatio_core import paths, vocab;"
+    "from limitatio import store;"
+    "from limitatio_compile.compiler import llm;"
+    "print(paths.data_dir(), vocab._dir(), store.SERVING, llm.RUNS, sep='\\n')"
+)
+
+
+def test_a_key_set_but_empty_still_falls_back_to_its_default(tmp_path):
+    blank = dict.fromkeys(
+        ("LIMITATIO_DATA", "LIMITATIO_VOCAB", "LIMITATIO_SERVING", "LIMITATIO_EXPERIMENTS"), ""
+    )
+    out = subprocess.run([sys.executable, "-c", BLANK], check=False, cwd=tmp_path, text=True,
+                         capture_output=True, env={**os.environ, **blank})
+    assert out.returncode == 0, out.stderr
+    data, voc, serving, runs = out.stdout.splitlines()
+    assert data == "data" and voc == "vocab"
+    assert runs == "experiments.toml"
+    assert serving.endswith("limitatio/serving.toml"), "the packaged file, not the directory"
