@@ -15,7 +15,7 @@ from limitatio_core.schema import Limitatio
 
 from . import compiler as compiler_guards
 from . import lake, pull, segment, spans
-from .compiler import baseline, llm
+from .compiler import baseline, llm, replay
 
 
 def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[list[Limitatio], dict]:
@@ -76,6 +76,9 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
             )
         )
 
+    by_compiler: dict[str, int] = {}
+    for x in kept:
+        by_compiler[x.compiler or "baseline"] = by_compiler.get(x.compiler or "baseline", 0) + 1
     withent = [x for x in kept if x.entry and x.entry.of]
     unsat = [
         {"trademark": x.trademark, "indication_code": x.indication_code, "why": why}
@@ -100,6 +103,10 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
         "unsatisfiable": len(unsat),
         "unsatisfiable_detail": unsat[:20],
         "with_condition": len(withent),
+        # A mixed artifact is the normal case now: a measured model run over the
+        # blocks it was scored on, the rules everywhere else. Reporting the
+        # split is what stops "compiled by Apertus" being said of all 2,255.
+        "by_compiler": by_compiler,
         "coverage_mean": round(statistics.mean(cov), 4),
         "coverage_median": round(statistics.median(cov), 4),
     }
@@ -116,7 +123,7 @@ def condition_text(html: str) -> str:
     return " ".join(segment.split_routed(html).get("condition", []))
 
 
-COMPILERS = {"baseline": baseline, "llm": llm}
+COMPILERS = {"baseline": baseline, "llm": llm, "replay": replay}
 
 
 def main() -> None:
@@ -127,12 +134,53 @@ def main() -> None:
     ap.add_argument(
         "--no-lake", action="store_true", help="skip the Delta table, write only the export"
     )
+    ap.add_argument(
+        "--gold",
+        type=pathlib.Path,
+        default=None,
+        help="restrict to the blocks named in a gold file, by text_hash",
+    )
+    ap.add_argument(
+        "--trademark",
+        action="append",
+        default=None,
+        help="keep this preparation too, beside --gold. Repeatable.",
+    )
+    ap.add_argument(
+        "--predictions",
+        type=pathlib.Path,
+        default=None,
+        help="a scored predictions file to replay; implies --compiler replay",
+    )
     a = ap.parse_args()
+    if a.predictions:
+        a.compiler = "replay"
+    elif a.compiler == "replay":
+        ap.error("--compiler replay needs --predictions")
     mod = COMPILERS[a.compiler]
+    if a.predictions:
+        print(f"  replaying {replay.use(a.predictions)}")
 
     snap = a.snapshot or pull.latest(pull.data_dir())
     month = snap.name.removeprefix("sl-").removesuffix(".json.gz")
     blocks = pull.blocks(pull.load(snap))
+    if a.gold or a.trademark:
+        # The annotated 50, selected by text_hash so the generics sharing a
+        # rule text come too, which is the grain the gold set was drawn on.
+        # Named preparations are unioned on top, so a drug the demo talks about
+        # can be included without an annotation.
+        import json as _json
+
+        from .lake import text_hash
+
+        want = {r["text_hash"] for r in _json.loads(a.gold.read_text())} if a.gold else set()
+        names = {t.lower() for t in (a.trademark or [])}
+        blocks = [
+            b for b in blocks
+            if text_hash(segment.plain(b.get("description") or "")) in want
+            or (b.get("trademark") or "").lower() in names
+        ]
+        print(f"  filter: {len(want)} gold texts + {len(names)} named -> {len(blocks)} blocks")
     lims, stats = compile_all(blocks, compiler=mod.compile_block)
 
     if not a.no_lake:

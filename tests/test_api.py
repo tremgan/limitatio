@@ -8,10 +8,13 @@ ROOT = pathlib.Path(__file__).parent.parent
 client = TestClient(app)
 
 
-def test_healthz_reports_the_loaded_artifact(served):
+def test_healthz_reports_what_is_being_served(served):
+    """Which publication and which compiler produced it. The filename used to
+    carry this; a database has to be asked, and answers per compiler."""
     d = client.get("/healthz").json()
-    assert d["artifact"].startswith("predicates-")
+    assert d["snapshot"] == "2026-12"
     assert d["trademarks"] > 10 and d["blocks"] > 50
+    assert d["compilers"]["baseline"] == d["blocks"]
 
 
 def test_check_denies_the_walkthrough_case_on_both_blocks(served):
@@ -36,9 +39,8 @@ def test_unknown_trademark_is_404(served):
 def test_generics_sharing_a_rule_text_each_resolve(served):
     """52 texts are shared verbatim between a brand and its generics with no
     indication code. Deduplicating on the text alone lost the generic."""
-    s = served.by_trademark()
     for trademark in ("Alkeran", "Melphalan Ideogen", "Actos", "Repaglinide Rivopharm"):
-        assert trademark in s, trademark
+        assert served.find(trademark), trademark
 
 
 def test_the_page_and_its_assets_are_served_from_the_package(served):

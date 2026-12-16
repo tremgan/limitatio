@@ -504,3 +504,15 @@ mark.is-satisfied {
   h1 { font-size: 40px; letter-spacing: 0; }
   .field { grid-column: span 6; }
 }
+
+/* The loaded subset, said plainly. Amber rather than red: it is a scope note,
+   not an error, and it has to stay legible against the Flat 2013 palette. */
+.preview {
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  background: #fdf3d9;
+  border-left: 4px solid #e8a33d;
+  color: var(--dark);
+  font-size: 14px;
+  line-height: 1.5;
+}

@@ -117,15 +117,21 @@ def check(req: CheckRequest) -> dict:
     return {
         "trademark": req.trademark,
         # The official entry, so a verdict can be read against the published
-        # source. www.spezialitaetenliste.ch 301s here, and the page takes the
-        # preparation name as a query.
-        "source": "https://sl.bag.admin.ch/sl?searchType=Preparation&searchValue="
-        + quote(req.trademark),
+        # source. www.spezialitaetenliste.ch 301s here.
+        #
+        # The parameters are `search`, `page` and `size`, which is what the
+        # Angular app writes for itself:
+        #   updateQueryParams({search: e, page: 1, size: ...})
+        # A `pcid` opens one product's detail pane, but it is a per-product
+        # UUID this side cannot know.
+        "source": "https://sl.bag.admin.ch/sl?search="
+        + quote(req.trademark)
+        + "&page=1&size=25",
         # "no violation found among the conditions that were compiled", which is
         # weaker than "coverage holds". The artifact says which publication and
         # which compiler produced that claim.
         "entitled": any(r["verdict"] == "satisfied" for r in results),
-        "artifact": store.latest_artifact().name,
+        "snapshot": store.info()["snapshot"],
         "blocks": results,
     }
 
@@ -144,31 +150,27 @@ def qualifying(req: QualifyRequest) -> dict:
     """
     want = {"satisfied", "unknown"} if req.include_unknown else {"satisfied"}
     hits = []
-    for trademark, blocks in store.by_trademark().items():
-        for b in blocks:
-            if not (b.entry and b.entry.of):
-                continue
-            r = report(b.entry, req.case)
-            if r["verdict"] in want:
-                hits.append(
-                    {
-                        "trademark": trademark,
-                        "indication_code": b.indication_code,
-                        "verdict": r["verdict"],
-                        "missing": r["missing"],
-                    }
-                )
+    for b in store.every():
+        if not (b.entry and b.entry.of):
+            continue
+        r = report(b.entry, req.case)
+        if r["verdict"] in want:
+            hits.append(
+                {
+                    "trademark": b.trademark,
+                    "indication_code": b.indication_code,
+                    "verdict": r["verdict"],
+                    "missing": r["missing"],
+                }
+            )
     return {"count": len(hits), "hits": sorted(hits, key=lambda h: h["trademark"])}
 
 
 @app.get("/preparations")
 def preparations(q: str = "", limit: int = 50) -> dict:
     """Which trademarks the artifact knows, so a caller can find one to ask about."""
-    names = sorted(store.by_trademark())
-    if q:
-        needle = q.strip().lower()
-        names = [n for n in names if needle in n.lower()]
-    return {"count": len(names), "trademarks": names[:limit]}
+    count, names = store.trademarks(q, limit)
+    return {"count": count, "trademarks": names}
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
@@ -191,16 +193,4 @@ def demo() -> str:
 
 @app.get("/healthz")
 def healthz() -> dict:
-    s = store.by_trademark()
-    dropped = store.dropped()
-    return {
-        "artifact": store.latest_artifact().name,
-        "trademarks": len(s),
-        "blocks": sum(len(v) for v in s.values()),
-        # Records the artifact carries that this build cannot read, which means
-        # the compiled artifact predates the contract. Visible rather than
-        # merely survivable: a dropped block answers as though the drug carried
-        # no Limitatio at all.
-        "unreadable": len(dropped),
-        "unreadable_sample": sorted(set(dropped))[:5],
-    }
+    return store.info()

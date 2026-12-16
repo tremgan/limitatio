@@ -14,7 +14,8 @@ classifiers = [
 ]
 # Deliberately small. No model, no torch, no HTTP client. This is what ships to
 # the machine that holds patient data.
-dependencies = ["limitatio-core", "fastapi>=0.115", "uvicorn>=0.32"]
+dependencies = ["limitatio-core", "fastapi>=0.115", "uvicorn>=0.32",
+                "psycopg[binary]>=3.2", "psycopg-pool>=3.2"]
 
 [project.urls]
 Repository = "https://github.com/tremgan/limitatio"

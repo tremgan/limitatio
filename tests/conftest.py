@@ -81,17 +81,44 @@ def compiled(blocks):
 
 @pytest.fixture(scope="session")
 def served(compiled, vocabulary):
-    """Export the compiled predicates beside the test vocabulary.
+    """Load the compiled predicates into Postgres, so the API tests exercise
+    the real query path.
 
-    The same directory on purpose: LIMITATIO_DATA carries both the artifact and
-    the drug index, so giving the artifact its own would take the vocabulary
-    away from every test that ran after this fixture.
+    Skipped when no database is reachable: the store is four SQL statements,
+    and a mocked store would only test the mock. CI runs a postgres service for
+    this; locally, export LIMITATIO_DB_URL.
     """
-    from limitatio import store
-    from limitatio_compile import lake
+    import os
 
+    url = os.environ.get("LIMITATIO_DB_URL")
+    if not url:
+        pytest.skip("LIMITATIO_DB_URL not set; API tests need a database")
+
+    import psycopg
+    from limitatio import store
+
+    schema = pathlib.Path(__file__).resolve().parents[1] / "db" / "schema.sql"
     lims, _ = compiled
-    lake.export(lims, vocabulary / "predicates-test.json.gz")
-    store.by_trademark.cache_clear()
+    with psycopg.connect(url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+            cur.execute(schema.read_text())
+        conn.commit()
+        load_module().load(lims, "2026-12", conn)
+
+    store._POOL = None
     yield store
-    store.by_trademark.cache_clear()
+    if store._POOL is not None:
+        store._POOL.close()
+        store._POOL = None
+
+
+def load_module():
+    """db/ is a directory of scripts, so the loader is imported by path."""
+    import importlib.util
+
+    path = pathlib.Path(__file__).resolve().parents[1] / "db" / "load.py"
+    spec = importlib.util.spec_from_file_location("limitatio_db_load", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod

@@ -565,4 +565,4 @@ def compile_block(block: dict) -> Limitatio:
     # call, which needs build.compile_all to hand over all blocks at once.
     lim = baseline.compile_block(block)
     segs = segment.split_routed(block.get("description") or "").get("condition", [])
-    return lim.model_copy(update={"entry": _entry(segs)})
+    return lim.model_copy(update={"entry": _entry(segs), "compiler": NAME})

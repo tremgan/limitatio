@@ -175,17 +175,31 @@ function blocksHtml(d, prefix) {
     + source;
 }
 
-// The data the answers come from, said in words: a filename and a count told
-// a reader nothing about which month of the Spezialitätenliste they are
-// looking at, which is the one thing that makes an answer stale.
+// Which publication the answers came from, how much of it is loaded, and which
+// compiler produced those records.
+//
+// The preview size is stated outright. A search box that silently knows 67 of
+// 1,288 preparations makes a missing drug look unrestricted, when it is simply
+// absent.
+const FULL_CORPUS_TRADEMARKS = 1288;
+
 function showArtifact(d) {
-  const m = /predicates-(\d{4})-(\d{2})/.exec(d.artifact || "");
+  const m = /^(\d{4})-(\d{2})$/.exec(d.snapshot || "");
   const month = m
     ? new Date(+m[1], +m[2] - 1).toLocaleString("en", { month: "long", year: "numeric" })
-    : d.artifact;
-  const stale = d.unreadable ? `, ${d.unreadable} records this build cannot read` : "";
+    : d.snapshot || "unknown";
+  const n = d.trademarks || 0;
   $("art").textContent =
-    `Spezialitätenliste ${month}, ${d.blocks.toLocaleString("en")} blocks compiled${stale}`;
+    `Spezialitätenliste ${month} · ${n} of ${FULL_CORPUS_TRADEMARKS.toLocaleString("en")}`
+    + ` preparations loaded`;
+  const note = $("preview");
+  if (note) {
+    note.textContent =
+      `Preview: only ${n} preparations are loaded, out of `
+      + `${FULL_CORPUS_TRADEMARKS.toLocaleString("en")} on the Spezialitätenliste. `
+      + `Anything else returns "no limitation found" because it is not loaded yet, `
+      + `not because it carries no Limitatio.`;
+  }
 }
 
 // Post a case and render the answer into `target`.

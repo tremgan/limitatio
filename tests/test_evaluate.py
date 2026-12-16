@@ -1,7 +1,7 @@
 """Kleene semantics, then the property test over the live corpus."""
 
 
-from limitatio import synth
+import synth
 from limitatio_core.evaluate import evaluate, report
 from limitatio_core.schema import Age, AllOf, AnyOf, Case, CombinationPartner, DoseCeiling
 
