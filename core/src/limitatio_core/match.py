@@ -5,6 +5,8 @@ own their decisions and call in here for the lexical and vocabulary work, while
 `evaluate` is left with the Kleene tree walk and nothing kind-specific.
 """
 
+import re
+
 from limitatio_core.atc import default as atc
 from limitatio_core.vocab import grades
 
@@ -53,6 +55,25 @@ def names(recorded: str, analyte: str) -> bool:
     rec = {fold(v) for v in variants(recorded)} - {""}
     ana = {fold(v) for v in variants(analyte)} - {""}
     return bool(rec & ana)
+
+
+def same_unit(recorded: str | None, required: str) -> bool:
+    """Does the request state the unit the Limitatio's threshold is written in?
+
+    Exact after folding out spacing, dots and the micro sign, so "pg/ml" matches
+    "pg / mL" and nothing else. Deliberately not a conversion: converting needs a
+    dimension table, and a wrong factor yields a confident verdict with a valid
+    span attached -- the same failure mode that keeps concept linking out.
+
+    ponytail: no synonym table, so "x10^9/l", "10^9/l" and "G/l" are three units
+    here and a case stating one against a clause stating another abstains. The
+    upgrade is a `vocab/units.json` keyed the way `severity.json` is.
+    """
+    if not recorded:
+        return False
+    def fold(u: str) -> str:
+        return re.sub(r"[\s.]", "", u).lower().replace("µ", "u")
+    return fold(recorded) == fold(required)
 
 
 def as_specific(recorded: list[str], concepts: list[str]) -> bool | None:
@@ -107,8 +128,17 @@ def within(got: str, want: str) -> bool | None:
         return None
     order = grades(ws)
     lo, hi = (wg.split("-") + [wg.split("-")[-1]])[:2]
+    # Both ends of the case's range, against both ends of the clause's. Taking
+    # only `gg.split("-")[0]` threw the patient's upper bound away, so a case
+    # recording a span of severity was judged on its mildest end alone:
+    # "mittelschwere bis schwere" satisfied a clause limited to "leichte bis
+    # mittelschwere", and ECOG 1-3 satisfied ECOG 0-1. That is the same error
+    # `vocab.severity` was fixed for on the clause side -- a range that spans
+    # the whole scale cannot be violated by anybody -- and it was still open
+    # here, on the side where the patient is described.
+    glo, ghi = gg.split("-")[0], gg.split("-")[-1]
     try:
-        return order.index(lo) <= order.index(gg.split("-")[0]) <= order.index(hi)
+        return order.index(lo) <= order.index(glo) and order.index(ghi) <= order.index(hi)
     except ValueError:
         # A grade the scale does not list. Equality is the only safe reading,
         # since an unknown grade has no position to compare.
