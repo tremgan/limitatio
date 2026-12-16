@@ -248,8 +248,20 @@ def conditions(pairs: list[tuple[list, list]], strict: bool) -> dict:
         per_block.append((len(m), len(pred), len(gold)))
     tp, npred, ngold = (sum(v[i] for v in kind.values()) for i in range(3))
     p, r = _pr(tp, npred, ngold)
+    # Blocks where *every* annotated condition was matched, over the blocks that
+    # carry one. The unit a predicate is used in is the block, not the condition:
+    # a reader who has to re-read the prose because one clause is missing got
+    # nothing from the other four, so per-condition recall compounds into this.
+    #
+    # Over the condition-bearing blocks only. Counting all 50 let the three empty
+    # ones read as blocks where every annotated condition was found, which is the
+    # only reason the rules ever scored above zero here while completing none.
+    withgold = [(m, g) for m, _, g in per_block if g]
+    complete = sum(1 for m, g in withgold if m == g)
     return {"precision": p, "recall": r, "f1": _f1(p, r), "tp": tp,
             "n_pred": npred, "n_gold": ngold, "by_kind": dict(kind),
+            "safe": complete / len(withgold) if withgold else 0.0,
+            "safe_complete": complete, "safe_blocks": len(withgold),
             **bootstrap(per_block)}
 
 
@@ -351,6 +363,8 @@ def main() -> None:
         print(f"   precision {m['precision']:6.1%}  [{m['precision_lo']:.1%}, {m['precision_hi']:.1%}]")
         print(f"   recall    {m['recall']:6.1%}  [{m['recall_lo']:.1%}, {m['recall_hi']:.1%}]")
         print(f"   F1        {m['f1']:6.1%}  [{m['f1_lo']:.1%}, {m['f1_hi']:.1%}]")
+        print(f"   safe      {m['safe']:6.1%}  {m['safe_complete']}/{m['safe_blocks']} blocks "
+              f"with every annotated condition detected")
         print(f"   {'kind':22} {'tp':>3} {'pred':>5} {'gold':>5}   {'P':>6} {'R':>6}")
         for k in sorted(m["by_kind"], key=lambda k: -m["by_kind"][k][2]):
             tp, npred, ngold = m["by_kind"][k]
