@@ -21,8 +21,13 @@ from psycopg_pool import ConnectionPool
 #: travels with the release that was reviewed rather than with the environment
 #: that started the container. LIMITATIO_SERVING points at another file, which
 #: is how a test or a one-off serves a different run.
+#:
+#: `or`, not a `get` default: `.env.example` ships the key blank, python-dotenv
+#: puts that empty string in the environment, and `Path("")` is the working
+#: directory -- which exists, so the guard in `runs()` passes and `read_text`
+#: then fails on a directory. Every route 500s, `/healthz` included.
 SERVING = pathlib.Path(
-    os.environ.get("LIMITATIO_SERVING", pathlib.Path(__file__).parent / "serving.toml")
+    os.environ.get("LIMITATIO_SERVING") or pathlib.Path(__file__).parent / "serving.toml"
 )
 
 #: Routes are sync, so FastAPI runs them in a threadpool and the connection is
@@ -53,40 +58,49 @@ def _rows(sql: str, args: tuple = ()) -> list[dict]:
 CURRENT = "(SELECT id FROM snapshot ORDER BY month DESC LIMIT 1)"
 
 @functools.cache
-def runs() -> list[str]:
+def runs() -> tuple[str, ...]:
     """The run names that may answer, best first, from `serving.toml`.
 
     Cached, because it is read per query and a file the image ships cannot
-    change under a running process. An empty list, or no file at all, serves
-    every run -- which is what a database holding one run means, and what a
-    developer pointing at a scratch load gets without writing a config.
+    change under a running process. A tuple, because the cache hands every
+    caller the same object and `info()` puts it in a response body.
+
+    Empty serves every run, which only a LIMITATIO_SERVING pointed somewhere
+    else can reach: the packaged file always exists and always names two runs,
+    so a shipped image has a decided answer and the permissive path is for a
+    scratch load, not a default. A configured run that matches nothing in the
+    database therefore serves zero rows -- see `info()`, which reports what it
+    was told to serve beside what it found.
 
     LIMITATIO_COMPILER still wins when it is set. It names one prefix, and it
     is the override for an experiment, not the place the decision lives.
     """
     env = os.environ.get("LIMITATIO_COMPILER", "").strip()
     if env:
-        return [env]
+        return (env,)
     if not SERVING.exists():
-        return []
+        return ()
     doc = tomllib.loads(SERVING.read_text(encoding="utf-8"))
-    return [str(r) for r in doc.get("serve", {}).get("runs", []) if str(r).strip()]
+    return tuple(str(r) for r in doc.get("serve", {}).get("runs", []) if str(r).strip())
 
 
 def _run_filter() -> tuple[str, tuple]:
     """The clause and its arguments, kept together so the two cannot drift.
 
     A prefix match, so a run name carrying a model string need not be repeated
-    in full. The configured runs partition the snapshot today, so this filters
-    and does not rank: two runs that both compiled one text would both answer,
-    and `serving.toml` records what to do about that if it ever happens.
+    in full. `^@` and not LIKE, because the names are built from model strings
+    and an `_` in one would be a wildcard that quietly widened the match.
+
+    The configured runs partition the snapshot today, so this filters and does
+    not rank: two runs that both compiled one text would both answer, and
+    `serving.toml` records what to do about that if it ever happens.
     """
     want = runs()
     if not want:
         return "", ()
     return (
-        " AND l.run_id IN (SELECT id FROM compiler_run WHERE name LIKE ANY(%s))",
-        ([r + "%" for r in want],),
+        " AND l.run_id IN (SELECT id FROM compiler_run WHERE name ^@ ANY(%s))",
+        (list(want),),
     )
 
 
