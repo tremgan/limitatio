@@ -38,6 +38,12 @@ CREATE TABLE snapshot (
 -- Which compiler produced a record, with enough detail to reproduce it. The
 -- README's central caveat rests on provenance, and these columns are what let
 -- a reported number be checked against the run that produced it.
+--
+-- The model columns are NULL for `baseline`, which has no model, endpoint or
+-- temperature to record -- that is the rules being the rules, not a gap. They
+-- are filled for a model run from the predictions file's `meta`, which
+-- `db/load.py --run-meta` passes; without it they were NULL for every run,
+-- including the ones the claim above is about.
 CREATE TABLE compiler_run (
   id            BIGSERIAL PRIMARY KEY,
   name          TEXT NOT NULL UNIQUE,          -- 'baseline' | 'union(baseline + llm:...)'
@@ -49,7 +55,11 @@ CREATE TABLE compiler_run (
   max_tokens    INTEGER,
   prompt_sha256 TEXT,
   gold_sha256   TEXT,
-  run_at        TIMESTAMPTZ
+  -- Defaulted rather than inserted, because `_run_id` builds its column list
+  -- from what the caller supplied and a timestamp nobody passes is a timestamp
+  -- nobody has. Refreshed on conflict, so it reads as "when this run last
+  -- loaded" rather than when the name was first seen.
+  run_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 

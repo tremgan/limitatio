@@ -79,13 +79,25 @@ def _node(cur, limitatio_id: int, node, parent: int | None, ord_: int) -> int:
 
 
 def _run_id(cur, run: dict) -> int:
+    """Upsert the run and return its id, refreshing what the caller supplied.
+
+    `DO UPDATE` over the real columns, not the no-op `SET name = EXCLUDED.name`
+    it replaces. That no-op existed only because `DO NOTHING` returns no row for
+    `RETURNING`, and its effect was to pin every provenance column to whichever
+    load first used the name: a prompt edit that kept the run name left the
+    database asserting the old `prompt_sha256` for good. Only the columns the
+    caller actually passed are overwritten, so re-loading a month without
+    `--run-meta` does not blank what a previous load recorded.
+    """
     cols = [k for k in ("name", "model", "endpoint", "backend", "temperature",
                         "seed", "max_tokens", "prompt_sha256", "gold_sha256")
             if run.get(k) is not None]
+    fresh = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols if c != "name")
     cur.execute(
         f"INSERT INTO compiler_run ({', '.join(cols)})"
         f" VALUES ({', '.join(['%s'] * len(cols))})"
-        " ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+        f" ON CONFLICT (name) DO UPDATE SET run_at = now()"
+        f"{', ' + fresh if fresh else ''} RETURNING id",
         tuple(run[c] for c in cols),
     )
     return cur.fetchone()[0]
@@ -151,6 +163,16 @@ def main() -> None:
              "artifact still belongs to its month, so pass it when the name "
              "carries the selection.",
     )
+    ap.add_argument(
+        "--run-meta",
+        type=pathlib.Path,
+        default=None,
+        help="a predictions file whose `meta` records how a model run was "
+             "configured: model, endpoint, backend, temperature, seed, "
+             "max_tokens, prompt_sha256, gold_sha256. Without it those columns "
+             "stay NULL, which is correct for the rules and a hole for a model "
+             "run, since the README's caveat is about exactly this.",
+    )
     a = ap.parse_args()
 
     with gzip.open(a.artifact, "rt", encoding="utf-8") as f:
@@ -165,8 +187,16 @@ def main() -> None:
             "filename, so pass --month YYYY-MM for an artifact named anything else."
         )
 
+    # Keyed by run name, which is what `load` groups records by, so a mixed
+    # artifact gives each half its own provenance and the rules keep theirs
+    # empty. Read before connecting, like the month check above.
+    meta = {}
+    if a.run_meta:
+        m = json.loads(a.run_meta.read_text())["meta"]
+        meta[m["name"]] = {k: v for k, v in m.items() if k != "name"}
+
     with psycopg.connect(dsn()) as conn:
-        stats = load(records, month, conn)
+        stats = load(records, month, conn, meta)
     for k, v in stats.items():
         print(f"  {k:18} {v}")
 
