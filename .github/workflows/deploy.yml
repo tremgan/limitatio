@@ -55,7 +55,7 @@ jobs:
           from limitatio import store
           d = store.info()
           assert d['snapshot'], 'no snapshot in the database'
-          assert d['blocks'] >= 50, f\"only {d['blocks']} blocks\"
+          assert d['blocks'] >= 1000, f\"only {d['blocks']} blocks: the CI sample is loaded\"
           print(f\"{d['blocks']} blocks, snapshot {d['snapshot']}, by {list(d['compilers'])}\")"
         env:
           LIMITATIO_DB_URL: ${{ secrets.LIMITATIO_DB_URL }}
@@ -71,6 +71,9 @@ jobs:
           URL="https://$(az containerapp show -n "$APP" -g "$RG" \
             --query properties.configuration.ingress.fqdn -o tsv)"
           for i in $(seq 1 30); do curl -sf --max-time 10 "$URL/healthz" && break; sleep 5; done
-          curl -sf --max-time 20 "$URL/healthz" | tee /dev/stderr | grep -q '"blocks":[0-9]\{2,\}' \
+          # Four digits. `[0-9]\{2,\}` was two, so the 52-record CI sample --
+          # the one thing this step exists to catch, and the one that has
+          # actually reached production -- passed the gate that rejects it.
+          curl -sf --max-time 20 "$URL/healthz" | tee /dev/stderr | grep -q '"blocks":[0-9]\{4,\}' \
             || { echo "::error::healthz reports too few blocks - the sample artifact shipped"; exit 1; }
           echo "$URL" >> "$GITHUB_STEP_SUMMARY"
