@@ -15,7 +15,7 @@ physician, before they spend five hours writing a cost-coverage request under
 Art. 71a-d KVV, whether they need to file one at all and what it has to
 contain.[^legal]
 
-**Live:** <https://limitatio.ch>
+**Live:** <www.limitatio.ch>
 
 ## The vocabulary
 
