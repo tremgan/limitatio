@@ -55,18 +55,20 @@ NEUTRAL = "#94A3B8"   # the tint an overlap takes instead of a split
 # of therapy overlaps prior therapy, so those three pairs are placed furthest
 # apart.
 def _kind_colours() -> dict[str, str]:
-    """The nine kind colours, read from the app's stylesheet.
+    """The nine kind colours, read from the page's own vocabulary.
 
     The figure is the README's argument that a colour means a kind, so its
-    tints have to be the ones the running page uses. `style.css` is the
-    source, and a second copy here would be free to drift from it.
+    tints have to be the ones the running page uses. `frontend/src/vocab.js`
+    is the source, and a second copy here would be free to drift from it. It
+    was `static/style.css` until the page moved to a built bundle, where the
+    hues survive only as `color-mix` arguments inside a hashed file.
     """
-    css = (pathlib.Path(__file__).resolve().parents[1]
-           / "serve/src/limitatio/static/style.css").read_text(encoding="utf-8")
-    found = dict(re.findall(r"\.k-([a-z_]+)\s*\{[^}]*--kind:\s*(#[0-9A-Fa-f]{6})", css))
+    js = (pathlib.Path(__file__).resolve().parents[1]
+          / "frontend/src/vocab.js").read_text(encoding="utf-8")
+    found = dict(re.findall(r"^\s*(\w+):\s*\"(#[0-9A-Fa-f]{6})\"", js, re.MULTILINE))
     missing = set(LABEL) - set(found)
     if missing:
-        raise SystemExit(f"style.css has no --kind for: {sorted(missing)}")
+        raise SystemExit(f"vocab.js has no colour for: {sorted(missing)}")
     return found
 
 

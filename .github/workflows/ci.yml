@@ -22,7 +22,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - run: uv sync
+      # The page is build output, not source, so the tests that fetch `/` skip
+      # in a checkout that has not built it. Building here is what stops that
+      # skip from quietly becoming the normal state.
+      - run: npm ci --prefix frontend
+      - run: npm run build --prefix frontend
       - run: uv run ruff check .
       - run: uv run pytest -q
       # Quality gate: fails on a rejected compile or a yield regression.
