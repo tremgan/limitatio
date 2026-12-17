@@ -4,8 +4,8 @@ Runs offline beside the compiler. The serving tier only reads, and nothing here
 is imported by `limitatio.*`: the two halves meet in the database.
 
 `payload` carries the exact Limitatio and is the only source of truth. The
-`predicate` tree and the nine `pred_*` tables project it into columns, so a
-question about the vocabulary is a query.
+`predicate` tree projects it into rows, so a question about which kinds appear
+on which blocks is a query rather than a scan over JSON.
 """
 
 import argparse
@@ -33,20 +33,6 @@ from psycopg.types.json import Json
 #: rather than only in whatever script happens to call `load`.
 MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
-#: kind -> (table, the columns that kind carries beyond the base row)
-KIND_TABLE = {
-    "diagnosis": ("pred_diagnosis", ("any_of",)),
-    "age": ("pred_age", ("min_years", "max_years")),
-    "severity": ("pred_severity", ("level",)),
-    "prior_therapy": ("pred_prior_therapy", ("negated", "any_of", "min_count",
-                                             "max_count", "outcome")),
-    "combination_partner": ("pred_combination_partner", ("partner",)),
-    "prescriber_specialty": ("pred_prescriber_specialty", ("any_of", "institution")),
-    "risk_profile": ("pred_risk_profile", ("any_of",)),
-    "dose_ceiling": ("pred_dose_ceiling", ("mg", "per", "per_n")),
-    "lab_value": ("pred_lab_value", ("analyte", "op", "value", "unit")),
-}
-
 
 def dsn() -> str:
     url = os.environ.get("LIMITATIO_DB_URL")
@@ -68,13 +54,6 @@ def _node(cur, limitatio_id: int, node, parent: int | None, ord_: int) -> int:
     pid = cur.fetchone()[0]
     if group:
         return 1 + sum(_node(cur, limitatio_id, c, pid, i) for i, c in enumerate(node.of))
-    table, cols = KIND_TABLE[node.kind]
-    vals = [getattr(node, c) for c in cols]
-    cur.execute(
-        f"INSERT INTO {table} (predicate_id, {', '.join(cols)})"
-        f" VALUES (%s{', %s' * len(cols)})",
-        (pid, *vals),
-    )
     return 1
 
 
@@ -125,7 +104,7 @@ def load(records: list[Limitatio], month: str, conn, meta: dict | None = None) -
         runs = {}
         for name in sorted({x.compiler or "baseline" for x in records}):
             runs[name] = _run_id(cur, {"name": name, **meta.get(name, {})})
-            # ON DELETE CASCADE carries the tree and the kind rows with it
+            # ON DELETE CASCADE carries the predicate tree with it
             cur.execute("DELETE FROM limitatio WHERE snapshot_id = %s AND run_id = %s",
                         (snap, runs[name]))
 

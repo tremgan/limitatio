@@ -23,6 +23,12 @@ data/atc-drugs.json
 # is deliberately tracked, since CI must not call the federal API.
 data/
 
+# The page, built from frontend/ by vite straight into the serving package.
+# Sources are tracked; the bundle is not.
+serve/src/limitatio/static/
+frontend/node_modules/
+frontend/dist/
+
 # Local editor and agent settings. Not part of the project.
 CLAUDE.md
 .claude/

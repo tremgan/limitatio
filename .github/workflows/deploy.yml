@@ -8,6 +8,9 @@ on:
     paths:
       - "serve/**"
       - "core/**"
+      # The page is built from here into the serving package, so a frontend
+      # change is a service change like any other. `compile/` still is not.
+      - "frontend/**"
       - "Dockerfile"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
@@ -30,6 +33,10 @@ jobs:
       # The artifact is not rebuilt here. It changes monthly with the
       # Spezialitaetenliste, not with serving code, so this takes whatever the
       # refresh job last exported to the lake and ships that unchanged.
+      #
+      # The page is different: it is built from frontend/ inside the image's
+      # node stage, so there is no npm step here and nothing to keep in sync
+      # between this file and the Dockerfile.
       - name: Fetch the artifact from the lake
         run: |
           mkdir -p data
@@ -83,4 +90,18 @@ jobs:
           curl -sf --max-time 20 "$URL/healthz" | tee /dev/stderr \
             | grep -qE '"blocks":[0-9]{3,}|"trademarks":(6[0-9]|[7-9][0-9]|[0-9]{3,})' \
             || { echo "::error::healthz reports too few preparations - the sample artifact shipped"; exit 1; }
+
+          # The page is build output now, so a node stage that emitted nothing
+          # still answers /healthz and still serves a valid document: the site
+          # is blank and every gate above is green. Fetch what the browser
+          # fetches, and fail on the first asset that is not there.
+          PAGE=$(curl -sf --max-time 20 "$URL/")
+          grep -q 'id="app"' <<<"$PAGE" || { echo "::error::/ has no mount point: the page did not build"; exit 1; }
+          ASSETS=$(grep -o '/static/assets/[^"]*' <<<"$PAGE" | sort -u)
+          [ -n "$ASSETS" ] || { echo "::error::/ names no bundle"; exit 1; }
+          for a in $ASSETS; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$URL$a")
+            echo "  $a $code"
+            [ "$code" = 200 ] || { echo "::error::$a is $code: the page points at a bundle that is not served"; exit 1; }
+          done
           echo "$URL" >> "$GITHUB_STEP_SUMMARY"
