@@ -272,10 +272,13 @@ A Delta table on ADLS held that role until December 2026 and the lakehouse
 argument above was written for it. It was removed: the export it produced had to
 be loaded into Postgres to be served anyway, so time travel was being paid for
 twice and queried never. The month-over-month questions moved to
-`snapshot`, and `delta-rs` left the dependency list. The nine `pred_*` tables
-projecting each condition kind into columns are the part of the schema that has
-not earned itself — `store.py` reads `payload` and nothing queries the
-projection, so it is written and never read.
+`snapshot`, and `delta-rs` left the dependency list. Nine `pred_*` tables projected
+each condition kind into its own columns until they went the same way, for the
+same reason: `store.py` reads `payload`, nothing queried the projection, and a
+second copy of a decoded value that nobody reads is one free to drift from the
+copy that serves. `predicate` keeps the tree (kind, span, polarity and
+parent), which is what makes the corpus queryable by kind without duplicating a
+single decoded field.
 
 ## Data
 
