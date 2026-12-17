@@ -44,7 +44,7 @@ from . import (
     split_partners,
 )
 
-RUNS = pathlib.Path(os.environ.get("LIMITATIO_EXPERIMENTS", "experiments.toml"))
+RUNS = pathlib.Path(os.environ.get("LIMITATIO_EXPERIMENTS") or "experiments.toml")
 
 
 def _settings() -> dict:
@@ -380,6 +380,19 @@ def _record(entry: dict) -> None:
 #: absorbed silently by the salvage below.
 TRUNCATED = 0
 REJECTED = 0
+#: Calls that raised and returned nothing at all. Only the pydantic_ai backend
+#: can produce these -- `agent._gather` catches per unit so one lost unit is not
+#: the whole run -- and until this existed they were indistinguishable from the
+#: model answering "no conditions here": `raw-blockpai` and `raw-routedpai` each
+#: hold 4 `IncompleteToolCall`s and `raw-dxpai2` 7 failures, under a predictions
+#: file whose meta said `truncated: 0`. The remote backend salvages a cut-off
+#: prefix and counts it, so the two backends lose work differently, and any
+#: comparison between them has to say so rather than report zero for one side.
+#:
+#: ponytail: counted, not salvaged. Recovering the partial arguments needs
+#: `IncompleteToolCall.tool_call.args` through `_objects`, which is the upgrade
+#: if a pai run is ever the one of record.
+FAILED = 0
 
 
 def _objects(raw: str) -> list[dict]:
@@ -475,10 +488,12 @@ def _ask(units: list[str]) -> list[list]:
     if BACKEND == "pydantic_ai":
         from . import agent as pai
 
+        global FAILED
         got = pai.extract(shown, SYSTEM, Extracted, MODEL, BASE_URL, OUT,
                           workers=WORKERS)
         for u, (_, raw, usage) in zip(units, got, strict=True):
             _record({"pass": "clause", "unit": u, "answer": raw, "usage": usage})
+        FAILED += sum(1 for o, _, _ in got if o is None)
         return [list(o.conditions) if o else [] for o, _, _ in got]
     convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
     raw = remote.generate(convs, BASE_URL, MODEL, SCHEMA, OUT, workers=WORKERS)
@@ -503,9 +518,11 @@ def _dx(segs: list[str]) -> list:
     if BACKEND == "pydantic_ai":
         from . import agent as pai
 
+        global FAILED
         (out, raw, usage), = pai.extract([text], _DX_SYSTEM, DxExtracted,
                                          MODEL, BASE_URL, OUT)
         _record({"pass": "diagnosis", "unit": text, "answer": raw, "usage": usage})
+        FAILED += out is None
         return list(out.conditions) if out else []
     convs = [[{"role": "system", "content": _DX_SYSTEM}, {"role": "user", "content": text}]]
     raw = remote.generate(convs, BASE_URL, MODEL, DX_SCHEMA, OUT)

@@ -174,21 +174,22 @@ def preparations(q: str = "", limit: int = 50) -> dict:
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
-def index() -> str:
-    """Read per request rather than at import: the page is a few kilobytes and
-    the alternative is a stale copy in a process that restarts on deploy anyway."""
-    return (STATIC / "index.html").read_text(encoding="utf-8")
-
-
 @app.get("/demo", response_class=HTMLResponse, include_in_schema=False)
-def demo() -> str:
-    """Three worked patients, answered from the same artifact as `/check`.
+def page() -> str:
+    """The built page, for both routes.
 
-    A separate page rather than a mode of the form: the form asks for fields,
-    and the thing worth showing is the distance between a referral letter and
-    those fields.
+    One document: the client picks the form or the worked examples from
+    `location.pathname`, so `/demo` is the same bytes as `/` and not a second
+    file that can drift from it. Read per request rather than at import,
+    because the alternative is a stale copy in a process that restarts on
+    deploy anyway.
+
+    `/demo` is three worked patients answered from the same artifact as
+    `/check`, kept a separate route rather than a mode of the form: the form
+    asks for fields, and the thing worth showing is the distance between a
+    referral letter and those fields.
     """
-    return (STATIC / "demo.html").read_text(encoding="utf-8")
+    return (STATIC / "index.html").read_text(encoding="utf-8")
 
 
 @app.get("/healthz")

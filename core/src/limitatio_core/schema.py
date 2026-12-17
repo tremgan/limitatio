@@ -432,7 +432,25 @@ class LabValue(Predicate):
         hits = [(n, v) for n, v in case.lab_values.items() if match.names(n, self.analyte)]
         if not hits:
             return None  # the request names lab values but not this one
-        _, measured = min(hits, key=lambda kv: abs(len(kv[0]) - len(self.analyte)))
+        # A tie abstains. Two keys equally close both qualify, and taking either
+        # made the verdict depend on the order the client sent its JSON in:
+        # `{"Hb": 8.0, "hb": 14.0}` violated a >= 10 clause and the same two
+        # reversed satisfied it, on facts that had not changed.
+        near = min(abs(len(n) - len(self.analyte)) for n, _ in hits)
+        closest = [(n, v) for n, v in hits if abs(len(n) - len(self.analyte)) == near]
+        if len(closest) > 1:
+            return None
+        name, measured = closest[0]
+        # A number is not a measurement until its unit is known, which is the
+        # same rule `DoseCeiling` applies to a dose with no period. The unit was
+        # in the schema, printed in `report`, and never compared: HbA1c 31
+        # mmol/mol (5.0 %) satisfied a ">= 7 %" clause, and LDL 100 mg/dl
+        # (2.6 mmol/l) satisfied ">= 4.9 mmol/l". Both are the approving
+        # direction, because the SI number is the larger one. Abstaining costs
+        # precision on the 4 corpus clauses that name a unit and asks the
+        # request for the one fact that makes the threshold mean anything.
+        if self.unit and not match.same_unit((case.lab_units or {}).get(name), self.unit):
+            return None
         return match.OPS[self.op](measured, self.value)
 
     def absence_is_certain(self, case: "Case") -> bool:
@@ -567,6 +585,13 @@ class Case(BaseModel):
     # ceiling came back satisfied, with the clause in neither violated nor
     # missing.
     planned_dose_per_n: int = Field(default=1, ge=1)
-    # analyte -> measured value, in the unit the Limitatio states. None means
-    # the request is silent, which reads as unknown rather than false.
+    # analyte -> measured value. None means the request is silent, which reads
+    # as unknown rather than false.
     lab_values: dict[NonEmptyStr, float] | None = None
+    # analyte -> the unit it was measured in, keyed the same way. Separate from
+    # the values so a request that has only numbers still parses: it was the
+    # convention "in the unit the Limitatio states" that let a glycated fraction
+    # in mmol/mol satisfy a threshold in per cent. A clause naming a unit now
+    # abstains until the request names a matching one, so the convention is a
+    # fact the request carries rather than a comment it has to have read.
+    lab_units: dict[NonEmptyStr, NonEmptyStr] | None = None

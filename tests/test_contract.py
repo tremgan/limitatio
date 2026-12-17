@@ -58,6 +58,48 @@ def test_a_measured_row_must_name_the_analyte_not_merely_overlap_it():
     assert not names("Hb", "HbA1c")
 
 
+def test_a_threshold_is_not_compared_until_its_unit_is_known():
+    """`unit` sat in the schema, was printed in `report`, and never entered the
+    comparison: HbA1c 31 mmol/mol (5.0%) satisfied a ">= 7%" clause, and LDL
+    100 mg/dl (2.6 mmol/l) satisfied ">= 4.9 mmol/l". Both are the approving
+    direction, because the SI number is the larger one."""
+    hba1c = LabValue(span="HbA1c >= 7%", analyte="HbA1c", op=">=", value=7.0, unit="%")
+    assert verdict(hba1c, Case(lab_values={"HbA1c": 31.0})) == "unknown"
+    assert verdict(hba1c, Case(lab_values={"HbA1c": 31.0},
+                               lab_units={"HbA1c": "mmol/mol"})) == "unknown"
+    assert verdict(hba1c, Case(lab_values={"HbA1c": 8.0},
+                               lab_units={"HbA1c": "%"})) == "satisfied"
+    assert verdict(hba1c, Case(lab_values={"HbA1c": 5.0},
+                               lab_units={"HbA1c": "%"})) == "violated"
+    # A clause that names no unit is unchanged: BMI and a T-Wert have none.
+    assert verdict(LabValue(span="BMI >= 28", analyte="BMI", op=">=", value=28.0),
+                   Case(lab_values={"BMI": 31.0})) == "satisfied"
+
+
+def test_two_rows_equally_close_to_the_analyte_decide_nothing():
+    """The tie-break was dict order, so the same two facts in the order the
+    client happened to serialise them gave opposite verdicts."""
+    hb = LabValue(span="Hb >= 10", analyte="Hb", op=">=", value=10.0)
+    assert verdict(hb, Case(lab_values={"Hb": 8.0, "hb": 14.0})) == "unknown"
+    assert verdict(hb, Case(lab_values={"hb": 14.0, "Hb": 8.0})) == "unknown"
+
+
+def test_a_case_severity_range_is_judged_on_both_its_ends():
+    """`within` compared only `gg.split("-")[0]`, so a patient described as a
+    span of severity was judged on their mildest end: "mittelschwere bis
+    schwere" satisfied a clause limited to "leichte bis mittelschwere", and
+    ECOG 1-3 satisfied ECOG 0-1. The clause side was fixed for this and the
+    case side was not."""
+    mild = Severity(span="leichte bis mittelschwere Plaque-Psoriasis",
+                    level="leichte bis mittelschwere")
+    assert verdict(mild, Case(severity="mittelschwere bis schwere Plaque-Psoriasis")) == "violated"
+    assert within("ECOG:1-3", "ECOG:0-1") is False
+    assert within("NYHA:II-IV", "NYHA:I-II") is False
+    # A range genuinely inside the clause's range still passes.
+    assert within("NYHA:II", "NYHA:I-II") is True
+    assert within("ECOG:0-1", "ECOG:0-2") is True
+
+
 def test_a_dose_without_a_period_is_not_a_rate():
     """1000 mg and no period was compared against a 40 mg/day ceiling as though
     the period matched, which read as violated, and 40 mg read as satisfied."""

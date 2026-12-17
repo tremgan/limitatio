@@ -4,8 +4,8 @@ Runs offline beside the compiler. The serving tier only reads, and nothing here
 is imported by `limitatio.*`: the two halves meet in the database.
 
 `payload` carries the exact Limitatio and is the only source of truth. The
-`predicate` tree and the nine `pred_*` tables project it into columns, so a
-question about the vocabulary is a query.
+`predicate` tree projects it into rows, so a question about which kinds appear
+on which blocks is a query rather than a scan over JSON.
 """
 
 import argparse
@@ -33,20 +33,6 @@ from psycopg.types.json import Json
 #: rather than only in whatever script happens to call `load`.
 MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
-#: kind -> (table, the columns that kind carries beyond the base row)
-KIND_TABLE = {
-    "diagnosis": ("pred_diagnosis", ("any_of",)),
-    "age": ("pred_age", ("min_years", "max_years")),
-    "severity": ("pred_severity", ("level",)),
-    "prior_therapy": ("pred_prior_therapy", ("negated", "any_of", "min_count",
-                                             "max_count", "outcome")),
-    "combination_partner": ("pred_combination_partner", ("partner",)),
-    "prescriber_specialty": ("pred_prescriber_specialty", ("any_of", "institution")),
-    "risk_profile": ("pred_risk_profile", ("any_of",)),
-    "dose_ceiling": ("pred_dose_ceiling", ("mg", "per", "per_n")),
-    "lab_value": ("pred_lab_value", ("analyte", "op", "value", "unit")),
-}
-
 
 def dsn() -> str:
     url = os.environ.get("LIMITATIO_DB_URL")
@@ -68,24 +54,29 @@ def _node(cur, limitatio_id: int, node, parent: int | None, ord_: int) -> int:
     pid = cur.fetchone()[0]
     if group:
         return 1 + sum(_node(cur, limitatio_id, c, pid, i) for i, c in enumerate(node.of))
-    table, cols = KIND_TABLE[node.kind]
-    vals = [getattr(node, c) for c in cols]
-    cur.execute(
-        f"INSERT INTO {table} (predicate_id, {', '.join(cols)})"
-        f" VALUES (%s{', %s' * len(cols)})",
-        (pid, *vals),
-    )
     return 1
 
 
 def _run_id(cur, run: dict) -> int:
+    """Upsert the run and return its id, refreshing what the caller supplied.
+
+    `DO UPDATE` over the real columns, not the no-op `SET name = EXCLUDED.name`
+    it replaces. That no-op existed only because `DO NOTHING` returns no row for
+    `RETURNING`, and its effect was to pin every provenance column to whichever
+    load first used the name: a prompt edit that kept the run name left the
+    database asserting the old `prompt_sha256` for good. Only the columns the
+    caller actually passed are overwritten, so re-loading a month without
+    `--run-meta` does not blank what a previous load recorded.
+    """
     cols = [k for k in ("name", "model", "endpoint", "backend", "temperature",
                         "seed", "max_tokens", "prompt_sha256", "gold_sha256")
             if run.get(k) is not None]
+    fresh = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols if c != "name")
     cur.execute(
         f"INSERT INTO compiler_run ({', '.join(cols)})"
         f" VALUES ({', '.join(['%s'] * len(cols))})"
-        " ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+        f" ON CONFLICT (name) DO UPDATE SET run_at = now()"
+        f"{', ' + fresh if fresh else ''} RETURNING id",
         tuple(run[c] for c in cols),
     )
     return cur.fetchone()[0]
@@ -113,7 +104,7 @@ def load(records: list[Limitatio], month: str, conn, meta: dict | None = None) -
         runs = {}
         for name in sorted({x.compiler or "baseline" for x in records}):
             runs[name] = _run_id(cur, {"name": name, **meta.get(name, {})})
-            # ON DELETE CASCADE carries the tree and the kind rows with it
+            # ON DELETE CASCADE carries the predicate tree with it
             cur.execute("DELETE FROM limitatio WHERE snapshot_id = %s AND run_id = %s",
                         (snap, runs[name]))
 
@@ -151,6 +142,16 @@ def main() -> None:
              "artifact still belongs to its month, so pass it when the name "
              "carries the selection.",
     )
+    ap.add_argument(
+        "--run-meta",
+        type=pathlib.Path,
+        default=None,
+        help="a predictions file whose `meta` records how a model run was "
+             "configured: model, endpoint, backend, temperature, seed, "
+             "max_tokens, prompt_sha256, gold_sha256. Without it those columns "
+             "stay NULL, which is correct for the rules and a hole for a model "
+             "run, since the README's caveat is about exactly this.",
+    )
     a = ap.parse_args()
 
     with gzip.open(a.artifact, "rt", encoding="utf-8") as f:
@@ -165,8 +166,16 @@ def main() -> None:
             "filename, so pass --month YYYY-MM for an artifact named anything else."
         )
 
+    # Keyed by run name, which is what `load` groups records by, so a mixed
+    # artifact gives each half its own provenance and the rules keep theirs
+    # empty. Read before connecting, like the month check above.
+    meta = {}
+    if a.run_meta:
+        m = json.loads(a.run_meta.read_text())["meta"]
+        meta[m["name"]] = {k: v for k, v in m.items() if k != "name"}
+
     with psycopg.connect(dsn()) as conn:
-        stats = load(records, month, conn)
+        stats = load(records, month, conn, meta)
     for k, v in stats.items():
         print(f"  {k:18} {v}")
 

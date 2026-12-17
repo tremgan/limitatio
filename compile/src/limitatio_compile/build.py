@@ -110,6 +110,11 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
         # Predictions whose spans did not verify, answered by the rules instead
         # of dropping the block. A quality signal for the run.
         "replay_fell_back": len(replay.FELL_BACK),
+        # Predictions carrying a node this schema no longer accepts, which is
+        # what a tightening does to a file written before it. Reported, because
+        # `_entry` names the block precisely so the loss is not absorbed, and
+        # until now nothing read the list it names them into.
+        "replay_dropped": len(replay.DROPPED),
         "coverage_mean": round(statistics.mean(cov), 4),
         "coverage_median": round(statistics.median(cov), 4),
     }

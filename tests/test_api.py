@@ -1,6 +1,8 @@
 import json
 import pathlib
+import re
 
+import pytest
 from fastapi.testclient import TestClient
 from limitatio.api import app
 
@@ -43,66 +45,84 @@ def test_generics_sharing_a_rule_text_each_resolve(served):
         assert served.find(trademark), trademark
 
 
+STATIC = ROOT / "serve" / "src" / "limitatio" / "static"
+# The page is built by vite from frontend/ into the serving package, so it is
+# absent in a checkout that has not run `npm run build`. Skipping is honest
+# there; CI builds first, so these run where it matters.
+built = pytest.mark.skipif(
+    not (STATIC / "index.html").exists(),
+    reason="no built page: run `npm run build` in frontend/",
+)
+
+
+@built
 def test_the_page_and_its_assets_are_served_from_the_package(served):
     """The markup left Python, so nothing fails at import if it goes missing:
-    the wheel and the image have to carry static/ or `/` 500s at request time."""
+    the wheel and the image have to carry static/ or `/` 500s at request time.
+
+    Every asset the document names is fetched rather than assumed, because a
+    bundle is content-hashed: a stale index.html pointing at a hash the build
+    no longer wrote is a blank page with a 404 in the console and a 200 on `/`.
+    """
     page = client.get("/")
     assert page.status_code == 200
     assert "text/html" in page.headers["content-type"]
-    assert "Synthetic cases only" in page.text
-    # A token the sheet has whatever palette it carries: pinning a colour
-    # variable made a restyle fail a test about delivery.
-    for asset, token in (("/static/style.css", ":root"), ("/static/app.js", "/check")):
-        r = client.get(asset)
-        assert r.status_code == 200 and token in r.text, asset
+    assert 'id="app"' in page.text, "the mount point the bundle looks for"
+
+    assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
+    assert assets, "the document names no bundle"
+    for href in assets:
+        r = client.get(href)
+        assert r.status_code == 200 and r.content, href
 
 
-def test_every_element_the_client_reaches_for_exists_in_the_markup():
-    """The page is three files now, so a renamed id is a silent breakage: the
-    handler throws in the browser and the form stops submitting with nothing in
-    the server log. Cheap to check and it caught nothing only because the split
-    was done in one pass."""
-    import re
+@built
+def test_the_page_survives_the_build(served):
+    """What a reader must see is in the bundle, not in the markup.
 
-    static = pathlib.Path(__file__).parent.parent / "serve" / "src" / "limitatio" / "static"
-    shared = (static / "render.js").read_text(encoding="utf-8")
-    for page, script in (("index.html", "app.js"), ("demo.html", "demo.js")):
-        html = (static / page).read_text(encoding="utf-8")
-        js = (static / script).read_text(encoding="utf-8") + shared
-        # The markup's ids, plus the ones the script writes into its own
-        # templates: both are real, and a rename of either is the breakage.
-        ids = set(re.findall(r'id="([\w-]+)"', html)) | set(re.findall(r'id="([\w-]+)"', js))
-        wanted = {i for i in re.findall(r'\$\("([\w-]+)"\)', js) if "${" not in i}
-        assert wanted <= ids, f"{script} reads elements {page} does not have: {wanted - ids}"
-    demo = (static / "demo.html").read_text(encoding="utf-8") \
-        + (static / "demo.js").read_text(encoding="utf-8")
-    assert 'id="run"' in demo, "the demo's evaluate button"
+    The document is now a mount point and two script tags, so "the page says
+    X" cannot be checked against the HTML any more. A build that silently
+    emitted an empty chunk would still serve a 200 and a valid-looking
+    document, and the caveat and the endpoints are what would be missing.
+    """
+    page = client.get("/").text
+    js = "".join(
+        client.get(h).text for h in re.findall(r'src="(/static/[^"]+\.js)"', page)
+    )
+    for token in ("Synthetic cases only", "/check", "/preparations", "/healthz"):
+        assert token in js, f"the bundle lost {token!r}"
 
 
+@built
+def test_both_routes_serve_one_document(served):
+    """`/demo` is the same bytes as `/`: the client picks its page from
+    `location.pathname`. Two files is how the worked examples drifted from the
+    form they are supposed to demonstrate."""
+    assert client.get("/demo").text == client.get("/").text
+
+
+@built
 def test_the_tooltip_and_the_outcome_glyph_do_not_share_a_pseudo_element():
-    """A marked clause carries both `data-tip` and `is-violated`, and one
-    `::after` cannot hold the tooltip and the cross at once: whichever rule wins
-    erases the other, which is how hovering a highlight used to drop the glyph
-    the verdict is read from."""
-    import re
+    """A marked clause carries both a tooltip and a verdict glyph, and one
+    `::after` cannot hold both: whichever rule wins erases the other, which is
+    how hovering a highlight used to drop the glyph the verdict is read from.
 
-    css = (pathlib.Path(__file__).parent.parent / "serve" / "src" / "limitatio"
-           / "static" / "style.css").read_text(encoding="utf-8")
-    # Every rule that writes `content` on something a mark matches, by which
-    # pseudo-element it writes it to.
-    used = {}
-    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
-        if "content:" not in body:
-            continue
-        for sel in selectors.split(","):
-            sel = sel.strip()
-            for base, pseudo in re.findall(r"^(.*?)(::before|::after)$", sel):
-                if base.startswith(("mark", "[data-tip]")):
-                    used.setdefault(pseudo, set()).add(sel)
-    assert len(used) == 2, f"both pseudo-elements are in play: {used}"
-    for pseudo, rules in used.items():
-        kinds = {"tip" if "data-tip" in r else "glyph" for r in rules}
-        assert len(kinds) == 1, f"{pseudo} is written by both the tooltip and the glyph: {rules}"
+    The tooltip is the native `title` attribute now, so the collision needs a
+    second `content` rule to come back. Asserted against the built sheet, since
+    that is what the browser receives.
+    """
+    css = "".join(
+        (STATIC / "assets" / f.name).read_text(encoding="utf-8")
+        for f in (STATIC / "assets").glob("*.css")
+    )
+    after = [
+        sel.strip()
+        for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+        if "content:" in body
+        for sel in selectors.split(",")
+        if sel.strip().startswith("mark") and "::after" in sel
+    ]
+    assert not after, f"a mark writes content to ::after again: {after}"
 
 
 def test_a_block_carries_the_prose_its_spans_were_cut_from(served):

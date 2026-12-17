@@ -112,6 +112,15 @@ def served(compiled, vocabulary):
     import psycopg
     from limitatio import store
 
+    # The store reads LIMITATIO_DB_URL, not the test variable, so without this
+    # the fixture loaded the sample into the disposable database and every
+    # assertion then queried whatever `.env` points at. Against the live
+    # database that reads as a passing suite measuring production: `/healthz`
+    # answered 76 records from the deployed artifact while this fixture had just
+    # written 52 somewhere else. Naming the test database has to redirect the
+    # reader too, or it only redirects the writer.
+    os.environ["LIMITATIO_DB_URL"] = url
+
     schema = pathlib.Path(__file__).resolve().parents[1] / "db" / "schema.sql"
     lims, _ = compiled
     with psycopg.connect(url) as conn:
