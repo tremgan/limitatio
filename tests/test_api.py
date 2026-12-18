@@ -45,10 +45,11 @@ def test_generics_sharing_a_rule_text_each_resolve(served):
         assert served.find(trademark), trademark
 
 
-STATIC = ROOT / "serve" / "src" / "limitatio" / "static"
-# The page is built by vite from frontend/ into the serving package, so it is
-# absent in a checkout that has not run `npm run build`. Skipping is honest
-# there; CI builds first, so these run where it matters.
+STATIC = ROOT / "frontend" / "dist"
+# The page is its own image now, so these read the build output rather than
+# asking the API for it -- the API serves no HTML at all. Absent in a checkout
+# that has not run `npm run build`; CI builds first, so they run where it
+# matters.
 built = pytest.mark.skipif(
     not (STATIC / "index.html").exists(),
     reason="no built page: run `npm run build` in frontend/",
@@ -56,28 +57,23 @@ built = pytest.mark.skipif(
 
 
 @built
-def test_the_page_and_its_assets_are_served_from_the_package(served):
-    """The markup left Python, so nothing fails at import if it goes missing:
-    the wheel and the image have to carry static/ or `/` 500s at request time.
-
-    Every asset the document names is fetched rather than assumed, because a
-    bundle is content-hashed: a stale index.html pointing at a hash the build
-    no longer wrote is a blank page with a 404 in the console and a 200 on `/`.
+def test_the_document_names_assets_the_build_actually_wrote():
+    """A bundle is content-hashed, so a stale index.html pointing at a hash the
+    build no longer wrote is a blank page with a 404 in the console and a 200
+    on `/` -- which looks like a working deploy from the outside.
     """
-    page = client.get("/")
-    assert page.status_code == 200
-    assert "text/html" in page.headers["content-type"]
-    assert 'id="app"' in page.text, "the mount point the bundle looks for"
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'id="app"' in page, "the mount point the bundle looks for"
 
-    assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
+    assets = re.findall(r'(?:src|href)="/?(assets/[^"]+)"', page)
     assert assets, "the document names no bundle"
     for href in assets:
-        r = client.get(href)
-        assert r.status_code == 200 and r.content, href
+        f = STATIC / href
+        assert f.exists() and f.stat().st_size, href
 
 
 @built
-def test_the_page_survives_the_build(served):
+def test_the_page_survives_the_build():
     """What a reader must see is in the bundle, not in the markup.
 
     The document is now a mount point and two script tags, so "the page says
@@ -85,20 +81,24 @@ def test_the_page_survives_the_build(served):
     emitted an empty chunk would still serve a 200 and a valid-looking
     document, and the caveat and the endpoints are what would be missing.
     """
-    page = client.get("/").text
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
     js = "".join(
-        client.get(h).text for h in re.findall(r'src="(/static/[^"]+\.js)"', page)
+        (STATIC / h).read_text(encoding="utf-8")
+        for h in re.findall(r'src="/?(assets/[^"]+\.js)"', page)
     )
     for token in ("Synthetic cases only", "/check", "/preparations", "/healthz"):
         assert token in js, f"the bundle lost {token!r}"
 
 
 @built
-def test_both_routes_serve_one_document(served):
+def test_there_is_one_document_for_both_routes():
     """`/demo` is the same bytes as `/`: the client picks its page from
-    `location.pathname`. Two files is how the worked examples drifted from the
-    form they are supposed to demonstrate."""
-    assert client.get("/demo").text == client.get("/").text
+    `location.pathname`, and two files is how the worked examples drifted from
+    the form they demonstrate. The API answered both routes itself; nginx now
+    does it with `try_files $uri /index.html`, so what is asserted here is the
+    premise that makes the fallback correct -- one HTML document, not two.
+    """
+    assert [f.name for f in STATIC.glob("*.html")] == ["index.html"]
 
 
 @built

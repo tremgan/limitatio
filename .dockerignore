@@ -21,10 +21,10 @@ CLAUDE.md
 mlruns/
 mlflow.db
 
-# Snapshots and the Delta table stay out, but the serving export is the one
-# thing the image genuinely carries -- `COPY data/predicates-*.json.gz` in the
-# Dockerfile reads it from here. Excluding the whole directory made that COPY
-# fail with "lstat /data: no such file or directory", and the break stayed
-# invisible for eighteen commits because none of them had reached CI yet.
+# No image carries the corpus any more: the API reads it from Postgres at
+# request time. The exception that used to live here was for a `COPY
+# data/predicates-*.json.gz`, which went when the database became the seam.
 data/
-!data/predicates-*.json.gz
+
+# The local stack brings its own database and builds both images.
+compose.yml

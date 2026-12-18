@@ -1,7 +1,7 @@
 # Workspace root. Holds no package of its own: the two distributions are
-# serve/ and compile/, built and containerised independently.
+# backend/ and compile/, built and containerised independently.
 [tool.uv.workspace]
-members = ["core", "serve", "compile"]
+members = ["core", "backend", "compile"]
 
 [tool.uv.sources]
 limitatio-core = { workspace = true }

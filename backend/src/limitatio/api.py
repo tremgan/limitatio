@@ -1,15 +1,19 @@
 """FastAPI surface. No model credentials live here: compiling happens offline,
 so request time is pure predicate evaluation.
+
+JSON only. The page is a separate image served from a separate app, so this
+answers `/check`, `/qualifying`, `/preparations` and `/healthz` and nothing
+else -- a copy change no longer rolls the evaluator, and the internet-facing
+app no longer needs the database credential.
 """
 
-import pathlib
+import os
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
 from limitatio_core.evaluate import report
 from limitatio_core.schema import Case
 from pydantic import BaseModel
@@ -17,30 +21,21 @@ from pydantic import BaseModel
 from . import store
 from .limits import BodyLimit
 
-STATIC = pathlib.Path(__file__).parent / "static"
-
 app = FastAPI(title="limitatio", description=__doc__)
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+#: Which origins the browser may call this from. A wildcard was harmless while
+#: the page and the API shared one origin and is a decision once they do not, so
+#: it is named rather than left open -- and it is configurable, because the
+#: origin differs between a compose file and the deployed site. The artifact is
+#: derived from an open federal source and the cases are synthetic, so this is
+#: about knowing who the client is rather than about protecting the data.
+ORIGINS = [o.strip() for o in os.environ.get(
+    "LIMITATIO_ALLOWED_ORIGINS",
+    "https://limitatio.ch,https://www.limitatio.ch,http://localhost:8080",
+).split(",") if o.strip()]
 
-@app.middleware("http")
-async def revalidate_assets(request: Request, call_next):
-    """Ask the browser to check before reusing a stylesheet or a script.
-
-    `StaticFiles` sends an ETag and no `Cache-Control`, so a browser caches
-    heuristically and can serve a page that is several deploys old while the
-    server is current -- which is indistinguishable, from the outside, from a
-    deploy that did not happen. `no-cache` is revalidate, not `no-store`: the
-    ETag still answers 304 and nothing is re-downloaded unless it changed.
-    """
-    response = await call_next(request)
-    if request.url.path.startswith("/static/"):
-        response.headers["cache-control"] = "no-cache"
-    return response
-# The artifact is derived from an open federal source and the deployment serves
-# synthetic cases only, so there is nothing here to protect with an origin.
 app.add_middleware(
-    CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
+    CORSMiddleware, allow_origins=ORIGINS, allow_methods=["*"], allow_headers=["*"]
 )
 app.add_middleware(BodyLimit)
 
@@ -171,25 +166,6 @@ def preparations(q: str = "", limit: int = 50) -> dict:
     """Which trademarks the artifact knows, so a caller can find one to ask about."""
     count, names = store.trademarks(q, limit)
     return {"count": count, "trademarks": names}
-
-
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-@app.get("/demo", response_class=HTMLResponse, include_in_schema=False)
-def page() -> str:
-    """The built page, for both routes.
-
-    One document: the client picks the form or the worked examples from
-    `location.pathname`, so `/demo` is the same bytes as `/` and not a second
-    file that can drift from it. Read per request rather than at import,
-    because the alternative is a stale copy in a process that restarts on
-    deploy anyway.
-
-    `/demo` is three worked patients answered from the same artifact as
-    `/check`, kept a separate route rather than a mode of the form: the form
-    asks for fields, and the thing worth showing is the distance between a
-    referral letter and those fields.
-    """
-    return (STATIC / "index.html").read_text(encoding="utf-8")
 
 
 @app.get("/healthz")

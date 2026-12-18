@@ -1,7 +1,7 @@
 # The predicate contract
 
 `limitatio_core.schema` is the only module both halves of this project import.
-`compile/` fills it and `serve/` reads it, so every decision here is a decision
+`compile/` fills it and `backend/` reads it, so every decision here is a decision
 about what the whole system can say. This file explains the shape and why it is
 that shape; the field docstrings in `schema.py` carry the measurement behind
 each individual one.

@@ -54,7 +54,7 @@ members = [
 [manifest.dependency-groups]
 dev = [
     { name = "httpx2" },
-    { name = "limitatio", editable = "serve" },
+    { name = "limitatio", editable = "backend" },
     { name = "limitatio-compile", editable = "compile" },
     { name = "limitatio-core", editable = "core" },
     { name = "mlflow", specifier = ">=3.0" },
@@ -1405,7 +1405,7 @@ wheels = [
 [[package]]
 name = "limitatio"
 version = "0.1.0"
-source = { editable = "serve" }
+source = { editable = "backend" }
 dependencies = [
     { name = "fastapi" },
     { name = "limitatio-core" },

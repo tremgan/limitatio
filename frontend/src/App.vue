@@ -2,17 +2,18 @@
 import { ref, onMounted, provide } from "vue";
 import Check from "./Check.vue";
 import Demo from "./Demo.vue";
-import { artifactLine } from "./api.js";
+import { artifactLine, API } from "./api.js";
 
-// Two pages, no router. The deployed app serves / and /demo as separate
-// documents, so plain links and a full load are what it already does -- and a
-// routing dependency would buy navigation this site does not have.
+// Two pages, no router. nginx answers / and /demo with the same document and
+// the client picks from `location.pathname`, so plain links and a full load
+// are what it already does -- and a routing dependency would buy navigation
+// this site does not have.
 const onDemo = location.pathname.startsWith("/demo");
 const health = ref(null);
 provide("health", health);
 
 onMounted(async () => {
-  health.value = await fetch("/healthz").then(r => r.json()).catch(() => null);
+  health.value = await fetch(`${API}/healthz`).then(r => r.json()).catch(() => null);
 });
 </script>
 

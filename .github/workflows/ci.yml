@@ -47,26 +47,53 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
       - run: uv sync
-      # The serving image builds and carries no compile-side code. The compile
-      # half ships as a wheel, not an image, so the dependency graph is what
-      # proves its boundary: see tests/test_boundary.py.
-      - run: docker build -t limitatio-serve .
-      - name: Serving image carries no compile package
+      # Both images build. The compile half ships as a wheel rather than an
+      # image, so the dependency graph is what proves its boundary: see
+      # tests/test_boundary.py.
+      #
+      # The API builds from the repository root because it needs core/ and
+      # vocab/ as well; the page builds from frontend/ and needs neither.
+      - run: docker build -f backend/Dockerfile -t limitatio-api .
+      - run: docker build -f frontend/Dockerfile -t limitatio-web frontend
+
+      # The page is build output, so a node stage that emitted nothing still
+      # produces a valid image serving a valid-looking document. Check the
+      # document names a bundle and that the bundle is in the image.
+      - name: The page image carries the bundle its document names
         run: |
-          docker run --rm limitatio-serve python -c "
+          docker run --rm --entrypoint sh limitatio-web -c '
+          set -e
+          cd /usr/share/nginx/html
+          grep -q "id=\"app\"" index.html || { echo "no mount point in index.html"; exit 1; }
+          for a in $(grep -o "/assets/[^\"]*" index.html | sort -u); do
+            test -s ".$a" || { echo "index.html names $a and the image does not carry it"; exit 1; }
+            echo "  $a ok"
+          done'
+
+      - name: The API image serves no page
+        run: |
+          docker run --rm limitatio-api python -c "
+          from limitatio.api import app
+          paths = {r.path for r in app.routes}
+          assert '/' not in paths, 'the API is serving a page again'
+          assert {'/check', '/healthz'} <= paths, paths
+          print('API routes:', sorted(p for p in paths if not p.startswith(('/openapi', '/docs', '/redoc'))))"
+      - name: API image carries no compile package
+        run: |
+          docker run --rm limitatio-api python -c "
           import importlib.util, sys
-          assert importlib.util.find_spec('limitatio_compile') is None, 'compiler leaked into the serving image'
+          assert importlib.util.find_spec('limitatio_compile') is None, 'compiler leaked into the API image'
           for m in ('torch', 'vllm'):
-              assert importlib.util.find_spec(m) is None, m + ' leaked into the serving image'
-          print('serving image is clean')"
+              assert importlib.util.find_spec(m) is None, m + ' leaked into the API image'
+          print('API image is clean')"
 
       # Asserted inside the image rather than against the Dockerfile, because
       # what matters is where `vocab._dir()` resolves at runtime. An empty
       # vocabulary is not an error: `Severity.check` falls through to a
       # substring test and starts approving the grades it exists to refuse.
-      - name: Serving image carries the closed vocabularies
+      - name: API image carries the closed vocabularies
         run: |
-          docker run --rm limitatio-serve python -c "
+          docker run --rm limitatio-api python -c "
           from limitatio_core import vocab
           from limitatio_core.schema import Case, Severity
           assert vocab.specialties(), 'no specialty vocabulary in the image'

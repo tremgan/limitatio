@@ -1,0 +1,53 @@
+# The local stack: a database, the API, and the page, each the unit it is in
+# production. `docker compose up --build` and the site is on :8080.
+#
+# This replaces the hand-rolled containers that accumulated during development
+# -- one postgres on one port, another on a second, and an app container quietly
+# pointed at the deployed database. That last one is the reason this file
+# exists: a local stack that reaches production is indistinguishable from a
+# local stack that works.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: limitatio
+      POSTGRES_DB: limitatio
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d limitatio"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      # The schema is applied once, on an empty data directory. Loading the
+      # predicates is a separate step, because the artifact is built by the
+      # compile half and is not in the repository:
+      #   LIMITATIO_DB_URL=postgresql://postgres:limitatio@127.0.0.1:5432/limitatio \
+      #     uv run python db/load.py data/predicates-YYYY-MM.json.gz
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      LIMITATIO_DB_URL: postgresql://postgres:limitatio@db:5432/limitatio
+      # The page's origin, since the two are separate origins here exactly as
+      # they are in production. A wrong value presents as an API outage.
+      LIMITATIO_ALLOWED_ORIGINS: http://localhost:8080
+    ports: ["8000:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: frontend
+      dockerfile: Dockerfile
+      args:
+        # Baked into the bundle: Vite substitutes `import.meta.env` at build
+        # time, so the browser reaches the API directly and this is the
+        # browser's address for it, not the compose network's.
+        VITE_API_BASE: http://localhost:8000
+    ports: ["8080:8080"]
+    depends_on: [api]

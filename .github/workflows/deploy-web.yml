@@ -1,0 +1,62 @@
+name: deploy web
+
+# The page only. It carries no credential and reads everything from the API, so
+# this never touches the database.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy-web.yml"
+  workflow_dispatch:
+
+env:
+  RG: limitatio-fr
+  ACR: ca999e20d885acr
+  WEB_APP: limitatio-site
+  API_URL: https://api.limitatio.ch
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Build and push
+        run: |
+          az acr login -n "$ACR"
+          docker build -f frontend/Dockerfile --build-arg "VITE_API_BASE=$API_URL" \
+            -t "$ACR.azurecr.io/limitatio-web:${GITHUB_SHA::7}" frontend
+          docker push "$ACR.azurecr.io/limitatio-web:${GITHUB_SHA::7}"
+
+      - name: Roll the page
+        run: |
+          az containerapp update -n "$WEB_APP" -g "$RG" \
+            --image "$ACR.azurecr.io/limitatio-web:${GITHUB_SHA::7}" \
+            --query "properties.latestRevisionName" -o tsv
+
+      - name: Verify what is actually live
+        run: |
+          URL="https://$(az containerapp show -n "$WEB_APP" -g "$RG" \
+            --query properties.configuration.ingress.fqdn -o tsv)"
+          for i in $(seq 1 30); do curl -sf --max-time 10 "$URL/" >/dev/null && break; sleep 5; done
+          # The page is build output, so a node stage that emitted nothing still
+          # serves a valid-looking document: the site is blank and every other
+          # gate is green. Fetch what the browser fetches, and fail on the first
+          # asset that is not there.
+          PAGE=$(curl -sf --max-time 20 "$URL/")
+          grep -q 'id="app"' <<<"$PAGE" || { echo "::error::/ has no mount point: the page did not build"; exit 1; }
+          ASSETS=$(grep -o '/assets/[^"]*' <<<"$PAGE" | sort -u)
+          [ -n "$ASSETS" ] || { echo "::error::/ names no bundle"; exit 1; }
+          for a in $ASSETS; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$URL$a")
+            echo "  $a $code"
+            [ "$code" = 200 ] || { echo "::error::$a is $code: the page points at a bundle that is not served"; exit 1; }
+          done
+          # The fallback nginx needs for a client that routes on pathname.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$URL/demo")
+          [ "$code" = 200 ] || { echo "::error::/demo is $code: the SPA fallback is not configured"; exit 1; }
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
