@@ -1,6 +1,6 @@
 """The export that crosses the seam, and the key it is addressed by.
 
-`compile/` and `serve/` never import each other; they meet in Postgres. This
+`compile/` and `backend/` never import each other; they meet in Postgres. This
 writes the file in between: `db/load.py` reads it, validates every record back
 through `Limitatio` and projects it into the tables the API selects from. So
 the artifact is a handover format, not a store -- nothing queries it, and it

@@ -1,0 +1,79 @@
+name: deploy api
+
+# The API only. A page change does not belong here, which is why this is its own
+# file rather than a job with a condition: `paths` is the filter the platform
+# already gives, and matching commit arrays by hand was the clever version of it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "core/**"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+env:
+  RG: limitatio-fr
+  ACR: ca999e20d885acr
+  API_APP: limitatio-api
+  API_URL: https://api.limitatio.ch
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      # Tagged by commit, so a revision is traceable to a diff and a rollback
+      # is `containerapp update` back to the previous tag. Built from the
+      # repository root because the image needs core/ and vocab/ as well.
+      - name: Build and push
+        run: |
+          az acr login -n "$ACR"
+          docker build -f backend/Dockerfile \
+            -t "$ACR.azurecr.io/limitatio-api:${GITHUB_SHA::7}" .
+          docker push "$ACR.azurecr.io/limitatio-api:${GITHUB_SHA::7}"
+
+      # What breaks a deploy is a database the revision cannot reach or a
+      # snapshot it cannot read. Checked against the real database, inside the
+      # image that will serve it, before any traffic moves.
+      - name: The image can read the database it will serve
+        run: |
+          docker run --rm -e LIMITATIO_DB_URL "$ACR.azurecr.io/limitatio-api:${GITHUB_SHA::7}" python -c "
+          from limitatio import store
+          d = store.info()
+          assert d['snapshot'], 'no snapshot in the database'
+          assert d['blocks'] >= 70 and d['trademarks'] >= 60, \
+              f\"{d['blocks']} blocks over {d['trademarks']} trademarks: the CI sample is loaded\"
+          print(f\"{d['blocks']} blocks, snapshot {d['snapshot']}, by {list(d['compilers'])}\")"
+        env:
+          LIMITATIO_DB_URL: ${{ secrets.LIMITATIO_DB_URL }}
+
+      - name: Roll the API
+        run: |
+          az containerapp update -n "$API_APP" -g "$RG" \
+            --image "$ACR.azurecr.io/limitatio-api:${GITHUB_SHA::7}" \
+            --query "properties.latestRevisionName" -o tsv
+
+      - name: Verify what is actually live
+        run: |
+          for i in $(seq 1 30); do curl -sf --max-time 10 "$API_URL/healthz" && break; sleep 5; done
+          # Against the preview that is actually deployed, not the whole corpus.
+          # `[0-9]\{2,\}` admitted the 52-record CI sample, which is the one
+          # thing this step exists to catch and has reached production once;
+          # four digits went the other way and refused the 72-block preview the
+          # README documents, failing every deploy. Trademarks separate the two
+          # cleanly -- 25 for the sample, 65 for the preview -- so the gate
+          # reads that instead of guessing from a block count. Raise both
+          # numbers when the full corpus is loaded.
+          curl -sf --max-time 20 "$API_URL/healthz" | tee /dev/stderr \
+            | grep -qE '"blocks":[0-9]{3,}|"trademarks":(6[0-9]|[7-9][0-9]|[0-9]{3,})' \
+            || { echo "::error::healthz reports too few preparations - the sample artifact shipped"; exit 1; }
+          # It answers JSON and nothing else now: a page served from here means
+          # the split was undone by accident.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$API_URL/")
+          [ "$code" = 404 ] || { echo "::error::/ answers $code: the API is serving a page again"; exit 1; }
+          echo "$API_URL" >> "$GITHUB_STEP_SUMMARY"

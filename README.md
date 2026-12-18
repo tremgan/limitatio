@@ -207,8 +207,14 @@ compile side carries no fastapi and the serving image no torch.
 core/     limitatio-core      the schema, the evaluator, the vocabularies. pydantic + dotenv
 compile/  limitatio-compile   pulls the SL, compiles prose to predicates, writes the export
 db/       schema.sql, load.py the Postgres schema and the loader that fills it
-serve/    limitatio           queries Postgres, evaluates a case, serves the API
+backend/  limitatio           queries Postgres, evaluates a case, answers JSON
+frontend/ the page             a client of that API, built to static files
 ```
+
+Two deployable units and two images. The API holds the database credential and
+answers `/check`, `/qualifying`, `/preparations` and `/healthz`; the page holds
+nothing and asks the API for everything it knows. `compose.yml` runs the three
+of them, database included.
 
 ```
                      ┌──────────────────────────────────────────────┐
@@ -237,21 +243,27 @@ serve/    limitatio           queries Postgres, evaluates a case, serves the API
                      ╚═══════════════════════╤══════════════════════╝
                                              │ store.py, per request
   a patient Case ───▶┌───────────────────────┴──────────────────────┐
-                     │ serve/    one image. request time, no model   │
+                     │ backend/  one image. request time, no model  │
                      │                                              │
                      │   evaluate.py (core/)  the Kleene tree walk   │
                      │   api.py   /check /qualifying /preparations   │
+                     └──────┬────────────────┬──────────────────────┘
+                            │ JSON, across an origin
+                     ┌──────┴───────────────────────────────────────┐
+                     │ frontend/ one image. nginx, static, no       │
+                     │           credential and no Python           │
                      └───────────────────────┬──────────────────────┘
                                              ▼
                         satisfied | violated | unknown, with the
                         failing clause and the facts still missing
 
   refresh.yml  monthly   pull, compile, export, load the month
-  deploy.yml   on push   build, push, roll the revision, verify live
+  deploy-api.yml  on push to backend/ or core/   build, roll, verify the API
+  deploy-web.yml  on push to frontend/           build, roll, verify the page
 ```
 
 The database is the seam. `compile/` writes an export and never serves;
-`serve/` queries Postgres and never compiles; the two never import each other,
+`backend/` queries Postgres and never compiles; the two never import each other,
 which is why a data change needs no deploy and a deploy recompiles nothing.
 
 Three compilers behind one `compile_block(block) -> Limitatio` seam:

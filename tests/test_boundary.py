@@ -1,4 +1,4 @@
-"""The dependency graph is a line: core <- serve, core <- compile.
+"""The dependency graph is a line: core <- backend, core <- compile.
 
 The seam between the two halves is the compiled artifact on disk, not an
 import, and neither half may reach the other. If this test fails, one of the
@@ -13,7 +13,7 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).parent.parent
 CORE = ROOT / "core" / "src" / "limitatio_core"
-SERVE = ROOT / "serve" / "src" / "limitatio"
+SERVE = ROOT / "backend" / "src" / "limitatio"
 COMPILE = ROOT / "compile" / "src" / "limitatio_compile"
 
 FORBIDDEN = re.compile(
@@ -73,7 +73,7 @@ def test_importing_the_api_does_not_load_the_compiler():
 
 
 def test_neither_distribution_declares_the_other():
-    assert not [d for d in _deps("serve") if FORBIDDEN.search(d)]
+    assert not [d for d in _deps("backend") if FORBIDDEN.search(d)]
     # "limitatio-core" contains "limitatio", so match the requirement name exactly.
     names = [re.split(r"[<>=!~\[ ]", d, 1)[0] for d in _deps("compile")]
     assert "limitatio" not in names, f"the compile distribution pulls in the serving app: {names}"

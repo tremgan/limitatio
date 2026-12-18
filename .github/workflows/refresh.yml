@@ -70,7 +70,7 @@ jobs:
           LIMITATIO_DB_URL: ${{ secrets.LIMITATIO_DB_URL }}
         run: |
           uv run python -c "
-          import sys; sys.path[:0] = ['serve/src']
+          import sys; sys.path[:0] = ['backend/src']
           from limitatio import store
           d = store.info()
           print(d)

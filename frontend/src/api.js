@@ -1,5 +1,12 @@
-// Posting a case and turning the answer into something renderable. Shared by
-// both pages so a verdict, and a failure, cannot read differently on each.
+// Everything this page asks the API, and how the answer is put into words.
+// Shared by both pages so a verdict, and a failure, cannot read differently on
+// each.
+
+/** Where the API lives. Empty in development, where Vite proxies every call
+ *  same-origin; the deployed origin is baked in at build time, because Vite
+ *  substitutes `import.meta.env` into the bundle rather than reading it at
+ *  runtime. A page pointed at a different API is a different build. */
+export const API = import.meta.env.VITE_API_BASE || "";
 
 export const FULL_CORPUS_TRADEMARKS = 1288;
 
@@ -43,7 +50,7 @@ export async function check(trademark, patientCase, indicationCode) {
   if (indicationCode) body.indication_code = indicationCode;
   try {
     const [r] = await Promise.all([
-      fetch("/check", {
+      fetch(`${API}/check`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
