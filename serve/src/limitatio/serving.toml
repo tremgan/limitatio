@@ -24,7 +24,12 @@
 # the schema allows, so they can be compared -- this has to become a
 # `DISTINCT ON (trademark, indication_code, text_hash)` that takes the
 # first matching run, or both would answer.
+#
+# One name, because the artifact is no longer mixed. The database holds a single
+# run: the 70B over the 50 annotated blocks, which is the whole of it. The
+# `baseline` and `union(...)` rows that preceded it are gone, and with one run
+# the filter above is exactly right -- the precedence this file warns about is
+# still unimplemented and still unexercised.
 runs = [
-  "union(baseline + llm:swiss-ai/apertus-v1.5-70b)",
-  "baseline",
+  "llm:swiss-ai/apertus-v1.5-70b",
 ]

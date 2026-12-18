@@ -1,9 +1,10 @@
 """Run a compiler over the annotated set and write its predictions.
 
 Separate from scoring because this is the half that needs a GPU. Both compilers
-see exactly the same input, the condition-routed segments already stored in the
-annotation file, so no snapshot and no database are needed here and the comparison
-is on identical text.
+read the annotation file and nothing else -- the rules the condition-routed
+segments stored in it, the model the whole block text -- so no snapshot and no
+database are needed here, and both see the same text the deployed path hands
+them.
 """
 
 import argparse
@@ -13,17 +14,10 @@ import hashlib
 import json
 import pathlib
 
-from . import baseline, dedupe, graded, llm, named_therapy, negate, one_prescriber, split_partners
+from ..compiler import llm, rules
+from ..compiler.guards import chain
 
 GOLD = pathlib.Path("eval/gold.json")
-
-
-def _segments(row: dict) -> list[str]:
-    """What the compiler is handed. In block mode that is the whole plain text:
-    no segmentation, no routing, no structure -- the control."""
-    if llm.UNIT == "block":
-        return [row["text"]]
-    return [s["text"] for s in row["segments"] if s["route"] == "condition"]
 
 
 def _dump(conds) -> list[dict]:
@@ -31,16 +25,20 @@ def _dump(conds) -> list[dict]:
 
 
 def _one_block(r: dict, compiler: str) -> dict:
-    segs = _segments(r)
     if compiler == "llm":
         # names the block for `llm._record`, so every answer this thread
         # provokes is tagged without threading the hash through `_entry`
         llm.set_block(r["text_hash"])
-        entry = llm._entry(segs)
+        # The segments rejoined on the author's line breaks, which is the string
+        # `MARKUP.lines` hands the deployed path. `r["text"]` is the collapsed
+        # form and runs two sentences together at every break, so scoring it
+        # would measure a prompt production never sends. The spans still
+        # verify against `text`: `spans.norm` flattens whitespace first.
+        entry = llm._entry("\n".join(s["text"] for s in r["segments"]))
         conds = entry.of if entry else []
     else:
-        conds = one_prescriber(named_therapy(graded(dedupe(negate(split_partners(
-            [c for s in segs for c in baseline._conditions(s)]))))))
+        segs = [s["text"] for s in r["segments"] if s["route"] == "condition"]
+        conds = chain([c for s in segs for c in rules.conditions(s)])
     return {"text_hash": r["text_hash"], "trademark": r["trademark"],
             "indication_code": r["indication_code"], "pred": _dump(conds)}
 
@@ -61,14 +59,14 @@ def meta(compiler: str, gold: pathlib.Path) -> dict:
     """Everything needed to reproduce the run, in the file itself."""
     m = {
         "compiler": compiler,
-        "name": llm.NAME if compiler == "llm" else baseline.NAME,
+        "name": llm.NAME if compiler == "llm" else rules.NAME,
         "gold": str(gold),
         "gold_sha256": hashlib.sha256(gold.read_bytes()).hexdigest()[:16],
         "run_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
     }
     if compiler == "llm":
         m |= {"model": llm.MODEL, "endpoint": llm.BASE_URL, "temperature": 0, "seed": 0, "max_tokens": llm.OUT,
-              "run": llm.RUN, "unit": llm.UNIT, "dx_block": llm.DX_BLOCK,
+              "run": llm.RUN, "dx_block": llm.DX_BLOCK,
               "backend": llm.BACKEND,
               "prompt": llm.PROMPT or "built-in",
               "prompt_sha256": hashlib.sha256(llm.SYSTEM.encode()).hexdigest()[:16]}
@@ -77,7 +75,7 @@ def meta(compiler: str, gold: pathlib.Path) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--compiler", choices=("baseline", "llm"), default="llm")
+    ap.add_argument("--compiler", choices=("rules", "llm"), default="llm")
     ap.add_argument("--gold", type=pathlib.Path, default=GOLD)
     ap.add_argument("--out", type=pathlib.Path, default=None)
     ap.add_argument("--only", default=None, help="substring of the trademark, to iterate on one block")

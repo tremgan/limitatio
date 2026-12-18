@@ -26,9 +26,11 @@ construction and `/healthz` reports the split.
 
 ## The vocabulary
 
-Nine condition kinds. A compiler may emit nothing else. One real block below,
-each compiled condition tinted in the colour of its kind, with the kinds this
-block does not use greyed out.
+Ten condition kinds. A compiler may emit nothing else, and `core/schema.md`
+says why the ten are these ten and what the contract deliberately will not say.
+One real block below, each compiled condition tinted in the colour of its kind,
+with the kinds this block does not use greyed out. The figure predates
+`monotherapy`, which has no field to show.
 
 ![A Spezialitätenliste limitation block with every compiled condition highlighted in the colour of its kind, and a legend giving each kind's meaning and decoded value](docs/condition-vocabulary.svg)
 
@@ -65,7 +67,6 @@ Scored against 50 blocks and 144 conditions in `eval/gold.json`, **written by a
 model and not yet reviewed by a person.** A review pass puts the labels
 themselves about 124 conditions short, with exclusions the least well covered,
 so recall currently measures the labels as much as the compiler.
-`limitatio-annotate` builds the Label Studio project for the human pass.
 
 Fifty blocks is a budget, not a sample design. Every run goes to a hosted
 endpoint at roughly $0.28 for a full pass, and the comparisons below are paired
@@ -97,6 +98,16 @@ runs in `eval/` no longer load, because `dose_ceiling.mg` gained `gt=0` and
 were about two points generous and overstated the silent approvals by two. Score
 the whole table after a tightening rather than carrying a number across one.
 
+**Every model row predates 17 December 2026 and is being re-run.** On that date
+the compiler stopped being fed clause units: the German cue router and the
+structure parser were removed from the model path, because a cue list cannot
+read the French and Italian texts the same law is published in, and because it
+was filing 756 condition sentences across 426 of 1,600 texts under `obligation`
+where the model never saw them. The model now gets the whole block. The rows
+below were measured on the pipeline that preceded that, and the `unioned with
+the rules` row was produced by a `union` compiler that no longer exists, so
+nothing here should be read as describing what the repository compiles today.
+
 `silent` counts cases reported `satisfied` that the prose refuses, over 20
 hand-written cases. The 8B row and the rules row predate the merged
 `prior_therapy` and are re-scored, not re-run.
@@ -115,14 +126,21 @@ Every interval excludes zero.
 **Model size bought precision, not recall.** 70B against 8B on the same blocks
 and prompt: precision +7.9 [+2.2, +13.8], recall −0.2 [−12.6, +11.6].
 
-**Unit size is what recall rests on.** Two configurations kept as controls: the
-whole block instead of clauses costs 19.4 recall points and decays with length;
-routing without splitting costs 16.0. The router adds a further 3.5 recall and
-8.4 precision once the units are already small.
+**Unit size is what recall rests on — and the shipped compiler now contradicts
+this.** Measured as controls on the 8B: the whole block instead of clauses cost
+19.4 recall points and decayed with length; routing without splitting cost 16.0.
+The removal of the router and the splitter therefore has to be paid for or
+disproved, and the re-run is what decides which. If recall did fall, the repair
+is not the cue list: `Segmenter.segments` already splits on the author's own
+`<br>`, `</p>` and `<li>`, which is markup rather than German and identical in
+all three official languages, so small units are available without a word list
+in any of them.
 
 The rules and the model err in opposite directions — the rules high precision
-and low recall, the model the reverse — which is why the union leads on both F1
-columns.
+and low recall, the model the reverse — which is why unioning them led on both
+F1 columns. That compiler was removed with the rest of the rules-as-a-baseline
+machinery: a union is only worth shipping if the rules are worth running beside
+the model, and a regex can only find what somebody already named.
 
 ### What would make it useful
 
@@ -156,9 +174,11 @@ problem, not as a forecast.
 | **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and where a drafting aid would become a medical device. |
 | **Today** (highest recall) | 77.8% [69.6, 85.6] | 57.7% [50.6, 66.3] | 57% of blocks complete, and 1 of 20 cases approved where the prose refuses. Against unreviewed annotations. |
 
-Today is `Apertus-70B + diagnosis`, which leads on recall and on blocks complete
-while the union leads on both F1 columns — and by the argument above the first
-pair is what decides it. Recall is about 12 points short and precision about 12,
+Today is `Apertus-70B + diagnosis`, which led on recall and on blocks complete
+while the union led on both F1 columns — and by the argument above the first
+pair is what decides it. Both were measured before the 17 December input change
+described above, so this row says what the approach reached, not what the
+current tree compiles. Recall is about 12 points short and precision about 12,
 so they are no longer far apart, and recall is still the one to buy: a missed
 condition is the error that costs coverage and an extra one costs a line of
 paperwork. The single silent approval is the thing to fix before either.
@@ -209,14 +229,18 @@ serve/    limitatio           queries Postgres, evaluates a case, serves the API
   liste JSON API ───▶│           hash, wherever the API key is       │
                      │                                              │
                      │   pull.py     one record per limitation block │
-                     │   segment.py  strip markup, split, route each │
-                     │               segment: condition | obligation │
-                     │               | payment | cost_approval |     │
-                     │               transmit | cross_ref            │
+                     │   segment.py  markup out, text and breaks in  │
+                     │   route.py    which half a segment is: payment │
+                     │               | cost_approval | transmit |    │
+                     │               cross_ref | obligation |        │
+                     │               condition. German cues, so the  │
+                     │               model is not filtered by them.  │
+                     │               Builds the record around the    │
+                     │               predicate out of those halves   │
                      │   compiler/   the rules, or Apertus through   │
                      │               remote.py or agent.py           │
                      │   spans.py    verify every span, measure      │
-                     │   build.py    drop an unverifiable compile    │
+                     │   main.py     drop an unverifiable compile    │
                      └───────────────────────┬──────────────────────┘
                                              │ predicates-YYYY-MM.json.gz
                                              ▼ db/load.py
@@ -244,7 +268,7 @@ The database is the seam. `compile/` writes an export and never serves;
 which is why a data change needs no deploy and a deploy recompiles nothing.
 
 Three compilers behind one `compile_block(block) -> Limitatio` seam:
-`compiler/baseline.py` (the rules), `compiler/llm.py` (Apertus) and
+`compiler/rules.py` (regex, no model), `compiler/llm.py` (Apertus) and
 `compiler/replay.py`, which rebuilds predicates from a scored predictions file
 with no model and is what produced the deployed artifact. `llm.py` selects
 between two transports: `compiler/remote.py` (the hosted endpoint through the
@@ -254,7 +278,7 @@ because it drops a unit where `remote.py` salvages a cut-off prefix). A run is
 named rather than configured — `experiments.toml` holds one table per run and the
 predictions file records which table produced it, with what it lost.
 
-`compiler/audit.py` writes one record per model call: the input, the untouched
+`eval/audit.py` writes one record per model call: the input, the untouched
 answer, what validated, every guard stage replayed, the final predicate and the
 annotation. The parse and the guards are pure, so it rebuilds from stored
 answers with no model, which is what separates a model error from a
@@ -297,12 +321,13 @@ snapshot, so it can be reproduced rather than taken on trust.
 ```
 limitation blocks as served              4953
 records (trademark, code, text)          2255
-distinct texts compiled                  1600
+distinct texts compiled                  1598
 rejected on an unverifiable span            0
 predicates no patient can satisfy           3
-records with >=1 condition               1144 (51%)
-mean span coverage                        9.6%
-median span coverage                      6.9%
+conditions dropped by a vocabulary         11
+records with >=1 condition               1173 (52%)
+mean span coverage                        7.0%
+median span coverage                      5.1%
 ```
 
 The three unsatisfiable predicates are reported by `contradictions()` and not
@@ -310,10 +335,12 @@ gated, so they are in the served artifact: each is a `prior_therapy` requiring
 at least one prior line and at most zero, which refuses every patient and looks
 exactly like a strict block from the outside.
 
-The rules claim about a tenth of the condition text, which is the gap a compiler
-closes and the number it is reported against. It is measured over
-condition-routed segments, since price-model and cross-reference prose is text
-no condition should claim.
+The rules claim about a fourteenth of the block, which is the gap a compiler
+closes and the number it is reported against. It is measured over the whole
+block as of 2026-12-17, not over condition-routed segments: the LLM compiler is
+no longer routed, so filtering the denominator by a cue list would measure each
+compiler against a different text. The figure was 9.6% under the old
+denominator and the two are not comparable.
 
 Conditions compose. A preparation carries a general block, coded `.XX`, whose
 duties apply on top of whichever indication block matches, plus one block per
@@ -324,7 +351,7 @@ forest, in 54 places.
 That number was 1,162 here until it was checked, which is a worked example of
 this repo's own rule. 1,162 is how many blocks contain the *word*
 "Limitation" or "Limitierung", most of them saying "gemäss Limitation" about
-their own listing; 54 is how many `segment.CROSS_REF` actually routes. A
+their own listing; 54 is how many `route.CROSS_REF` actually routes. A
 substring count had been promoted to a claim about the data model.
 
 ## Usage
@@ -352,7 +379,6 @@ Snapshots and artifacts are found through `LIMITATIO_DATA`, defaulting to
 LIMITATIO_RUN=dx uv run limitatio-predict --compiler llm   # 70B, diagnosis per block
 uv run limitatio-score eval/preds-dx.json --against eval/preds-baseline.json
 uv run limitatio-audit eval/preds-dx.json                  # input, answer, each guard stage
-uv run limitatio-annotate --preds eval/preds-dx.json       # Label Studio project
 ```
 
 A run table that sets `base_url` goes to a hosted endpoint instead of loading

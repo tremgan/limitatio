@@ -1,0 +1,27 @@
+{
+  "name": "pemetrexed_accord_second_line_ok",
+  "trademark": "Pemetrexed Accord liquid",
+  "indication_code": "",
+  "text_hash": "7d0e8804e00903b9",
+  "expected": "satisfied",
+  "note": "Every clause answered: non-squamous NSCLC, adult, both partners, one previous line that progressed. The demo's Patient B.",
+  "case": {
+    "age_years": 61,
+    "diagnosis": [
+      "nicht-plattenepitheliales NSCLC"
+    ],
+    "line_of_therapy": 2,
+    "prior_therapies": [
+      {
+        "name": "Osimertinib",
+        "outcome": "failed"
+      }
+    ],
+    "combination_partners": [
+      "Rybrevant",
+      "Carboplatin"
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

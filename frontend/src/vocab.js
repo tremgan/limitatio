@@ -6,6 +6,7 @@
 export const KIND_COLOUR = {
   diagnosis: "#2563EB",
   combination_partner: "#EA580C",
+  monotherapy: "#B45309",
   age: "#7C3AED",
   prior_therapy: "#059669",
   severity: "#DC2626",
@@ -21,6 +22,7 @@ export const KIND_MEANS = {
   severity: "a stated grade on a published scale",
   prior_therapy: "what has to have been given before, and how much of it",
   combination_partner: "a drug this one has to be given with",
+  monotherapy: "the drug has to be given alone, with no partner at all",
   prescriber_specialty: "who may prescribe it, and where",
   risk_profile: "a risk category the patient has to fall in",
   dose_ceiling: "a cap on the dose that is reimbursed",
@@ -50,6 +52,17 @@ const FIELD_WORDS = {
   value: v => `${v}`,
   unit: v => `${v}`,
   institution: v => `at a ${v}`,
+  // A look-back window, and the distinction it carries is the whole point: a
+  // washout and a lifetime exclusion read identically without it.
+  within_months: v => `within the last ${v} months`,
+  ended_months_ago: v => `which ended ${v} months ago`,
+};
+
+// Kinds whose claim is the kind itself. `monotherapy` has no fields, so
+// `decoded` would otherwise render an empty string beside its span and the
+// reader would see a highlighted clause with nothing said about it.
+const KIND_WORDS = {
+  monotherapy: c => (c.negated ? "must be combined with something" : "given alone"),
 };
 
 // A bound is one claim with two ends, so "min_count 0, max_count 0" has to read
@@ -66,6 +79,7 @@ function range(lo, hi, one, many) {
 /** The decoded value in the reader's words: the thing a span cannot show,
  *  since "Erwachsenen" and "ab 18 Jahren" are one claim. */
 export function decoded(c) {
+  if (KIND_WORDS[c.kind]) return KIND_WORDS[c.kind](c);
   const f = { ...(c.fields || {}) };
   const parts = [];
   const counts = range(f.min_count, f.max_count, "no previous treatment", "previous treatments");

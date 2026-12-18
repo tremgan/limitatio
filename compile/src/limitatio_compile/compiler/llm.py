@@ -1,4 +1,4 @@
-"""Apertus compiler: the same seam as the baseline, with a model behind it.
+"""Apertus compiler: a model behind `compile_block(block) -> Limitatio`.
 
 Runs offline, never at request time. One schema-constrained call per unit, so
 the model cannot name a condition kind that does not exist. Apertus is the
@@ -13,7 +13,7 @@ applied it to the logits with xgrammar and could not emit an invalid field, a
 server that declines the schema leaves the answer merely probably well-formed,
 which is what `_conditions` and its salvage already assume.
 
-Spans are not checked here. `build.compile_all` runs `spans.verify` and drops
+Spans are not checked here. `main.compile_all` runs `spans.verify` and drops
 the whole predicate when a span is not verbatim in the source, which is the
 quality signal the rejection count reports. Repairing it here would hide that.
 """
@@ -21,28 +21,19 @@ quality signal the rejection count reports. Repairing it here would hide that.
 import json
 import os
 import pathlib
-import re
 import threading
 import tomllib
 from functools import reduce
 from operator import or_
-from typing import Annotated, Literal, get_args
+from typing import Annotated, get_args
 
-from limitatio_core.schema import AllOf, AnyOf, AnyPredicate, Diagnosis, Limitatio
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_model
-from pydantic_core import PydanticUndefined
+from limitatio_core.schema import AllOf, AnyPredicate, Diagnosis, Limitatio
+from pydantic import BaseModel, Field, ValidationError
 
-from .. import segment, structure
-from . import (
-    baseline,
-    dedupe,
-    graded,
-    named_therapy,
-    negate,
-    one_prescriber,
-    remote,
-    split_partners,
-)
+from ..route import DE
+from ..segment import MARKUP
+from . import remote
+from .guards import chain
 
 RUNS = pathlib.Path(os.environ.get("LIMITATIO_EXPERIMENTS") or "experiments.toml")
 
@@ -84,18 +75,6 @@ BASE_URL = str(_opt("base_url", "https://api.publicai.co/v1"))
 # Point `prompt` at a file to try a variant without rebuilding; the prompt's
 # hash lands in the predictions file and in the MLflow run either way.
 PROMPT = _opt("prompt") or None
-# `point = true` makes the model point at the span instead of copying it.
-# 13 per cent of copied spans came back altered -- a typo, a German ss written
-# as the eszett Swiss German does not use, an invented <cite> tag, a changed
-# declension -- and build.compile_all drops the whole predicate for any one of
-# them, which was 15 of 50 blocks. A sliced span cannot be any of those things.
-POINT = _flag("point")
-# `group = true` re-enables disjunctions. Off by default: on the one block
-# it was built for it produced single-member groups, failed to group the
-# disjunction it was added for, lost every annotated condition, and the model
-# began misspelling spans it had copied verbatim for three runs. Kept so the
-# experiment can be repeated once the extraction is steadier.
-GROUP = _flag("group")
 # `dx_block = true` asks for the disease once per block instead of once per
 # clause. Measured on the 70B's 50-block run: 27 of its 57 missed conditions
 # were a diagnosis, and 96 per cent of all its misses sat in a clause it was
@@ -106,17 +85,11 @@ GROUP = _flag("group")
 # about the block, not one per sentence, so asking for it per clause both
 # competes with the other obligations and contradicts rule 4.
 DX_BLOCK = _flag("dx_block")
-# What one call is shown. "clause" is the structure parser's leaves and
-# introductions; "segment" is the flat split on markup, which is what ran
-# before the parser; "block" is the whole plain text in one call, which is the
-# control for whether any of the upstream work earns its place.
-UNIT = str(_opt("unit", "clause"))
-# The output budget, not the context, is what binds. One call per clause emits
-# one or two conditions; one call per block has to emit every condition in it,
-# and at roughly 75 tokens a condition the 512 that was ample per clause
-# truncated the generation for every block over ~1500 characters. The prefix
-# before the cut is now salvaged, but a block whose conditions do not fit still
-# loses its tail, so the budget has to be set per unit.
+# The output budget, not the context, is what binds. One call per block has to
+# emit every condition in it, and at roughly 75 tokens a condition the 512 that
+# was ample per clause truncated the generation for every block over ~1500
+# characters. The prefix before the cut is salvaged, but a block whose
+# conditions do not fit still loses its tail.
 OUT = int(_opt("out", 2048))
 # Which client puts the request on the wire. "remote" is the hand-rolled
 # OpenAI call; "pydantic_ai" validates inside the agent and forces a named tool
@@ -125,9 +98,9 @@ OUT = int(_opt("out", 2048))
 BACKEND = str(_opt("backend", "remote"))
 # The two concurrency knobs live together because only their product matters:
 # it is what the endpoint sees at once, and 429s start well before 64. BLOCKS
-# is the one worth widening -- `unit = "block"` makes a single call per block
-# and has nothing to overlap within it, which is why 100 serial round-trips
-# took 19 minutes against the clause runs' 3.
+# is the one worth widening -- one call per block has nothing to overlap within
+# it, which is why 100 serial round-trips took 19 minutes against the clause
+# runs' 3.
 BLOCKS = max(1, int(_opt("blocks", 4)))
 WORKERS = max(1, int(_opt("workers", 8)) // BLOCKS)
 NAME = f"llm:{MODEL}"
@@ -150,48 +123,19 @@ def _union(keep) -> type:
 Leaf = _union(lambda k: k != "diagnosis") if DX_BLOCK else _union(lambda k: True)
 
 
-class Group(BaseModel):
-    """"Einer oder mehrere der folgenden" -- a disjunction the patient satisfies
-    by meeting any one member."""
-
-    kind: Literal["any_of"] = "any_of"
-    of: list[Leaf]
-
-
 class Extracted(BaseModel):
     """What the model is allowed to say about one segment.
 
-    One level of nesting, not the full `Node`: a group holds conditions and
-    never another group. That keeps the schema acyclic, which is what xgrammar
-    needs, while letting "one or more of the following" stay a disjunction
-    instead of flattening into a conjunction that demands all of them at once.
+    A flat list, not the full `Node`: Python wraps it in `AllOf`, because a
+    recursive schema makes a cyclic $ref that constrained decoding handles
+    badly. A one-level `Group` was tried twice and reverted both times -- the
+    8B wrapped single conditions in one-member groups and the 70B emitted 48
+    groups against 3, costing 10 precision points and doubling the bad-span
+    rate. A disjunction inside one sentence therefore has no expression; see
+    `decisions.md` 10.
     """
 
-    # ponytail: a group cannot hold a group, so a disjunction of conjunctions
-    # still flattens. None seen in the sample; revisit if gold shows one.
-    conditions: list[Leaf | Group] if GROUP else list[Leaf] = []
-
-
-def _pointing(model: type[BaseModel]) -> type[BaseModel]:
-    """The same condition, carrying word indices instead of the text itself."""
-    fields = {
-        n: (f.annotation, f.default if f.default is not PydanticUndefined else ...)
-        for n, f in model.model_fields.items()
-        if n != "span"
-    }
-    return create_model(f"P{model.__name__}", **fields, start=(int, ...), end=(int, ...))
-
-
-PointedLeaf = Annotated[
-    reduce(or_, (_pointing(m) for m in get_args(AnyPredicate))), Field(discriminator="kind")
-]
-
-
-class Pointed(BaseModel):
-    """Word indices, so the span is sliced rather than transcribed. The grammar
-    bounds them, so an index outside the segment is unrepresentable."""
-
-    conditions: list[PointedLeaf] = []
+    conditions: list[Leaf] = []
 
 
 class DxExtracted(BaseModel):
@@ -201,18 +145,15 @@ class DxExtracted(BaseModel):
     conditions: list[Diagnosis] = []
 
 
-SCHEMA = Pointed.model_json_schema() if POINT else Extracted.model_json_schema()
+SCHEMA = Extracted.model_json_schema()
 DX_SCHEMA = DxExtracted.model_json_schema()
-LEAF = TypeAdapter(Annotated[AnyPredicate, Field(discriminator="kind")])
 
 
-def number(seg: str) -> str:
-    """"[0]In [1]Kombination ..." -- the index sits next to the word, so the
-    model reads it instead of counting to it, which it cannot do."""
-    return " ".join(f"[{i}]{w}" for i, w in enumerate(seg.split()))
+_DEFAULT_SYSTEM = """You extract coverage conditions from the reimbursement text \
+of one drug from the Swiss Spezialitätenliste (German or French) and return JSON.
 
-_DEFAULT_SYSTEM = """You extract coverage conditions from one sentence of the Swiss \
-Spezialitätenliste (German or French) and return JSON.
+The text is a whole block: several sentences, one per line, in the order the \
+authority wrote them. A line may be a heading for the lines under it.
 
 The condition kinds, and the only thing each may mean:
 - diagnosis: the disease the drug is reimbursed for.
@@ -224,8 +165,15 @@ and "bisher unbehandelt" are min_count 0 and max_count 0, nothing came before; \
 are min_count 1 with no max; "mindestens zwei Therapien" is min_count 2. A \
 clause that names the drugs as well puts them in any_of and keeps the count.
 - prior_therapy: a treatment required before this one. outcome "failed" for \
-Versagen or Progression, "intolerant" for Unverträglichkeit, "either" if unsaid.
+Versagen or Progression, "intolerant" for Unverträglichkeit, "either" if unsaid. \
+When the clause bounds how recent the therapy was -- "innerhalb der letzten 6 \
+Monate", "in den vorangegangenen 12 Monaten" -- add within_months with that \
+number. Without it the clause means the patient never had the therapy at all, \
+which is a different claim.
 - combination_partner: a drug this one must be given with.
+- monotherapy: the drug must be given alone, with no partner at all -- "als \
+Monotherapie", "kein weiteres systemisches Arzneimittel". It has no fields. Use \
+negated true for "nur in Kombination", which requires a partner without naming one.
 - prescriber_specialty: the Fachärzte or institution allowed to prescribe.
 - risk_profile: a named risk stratum.
 - dose_ceiling: a maximum dose in mg with its period. "alle zwei Wochen" is \
@@ -240,18 +188,15 @@ establish it are lab_value.
 Rules:
 1. Every condition carries "span": the exact characters it came from, copied \
 from the input. Do not normalise, translate, shorten or re-case them.
-2. When the sentence says one of several alternatives is enough -- "einer oder \
-mehrere der folgenden", "oder", "entweder" -- return them inside one group: \
-{"kind": "any_of", "of": [ ...conditions... ]}. Listing them separately means \
-the patient must meet all of them at once, which is the opposite of what the \
-text says. A group holds conditions, never another group.
 3. One condition per distinct claim. Do not restate a claim you have already \
-made in this sentence, and give the disease one diagnosis, not one per criterion.
-4. Return {"conditions": []} when the sentence states no condition a patient \
-can meet. Headings, indication titles, markers like "(mit Preismodell)" and \
-price or reporting mechanics all return the empty list. This is the common answer.
+made anywhere in this text, and give the disease one diagnosis, not one per criterion.
+4. A line that states no condition a patient can meet contributes nothing. \
+Headings, indication titles, markers like "(mit Preismodell)", price and \
+reporting mechanics, documentation and registry duties, and rules about \
+stopping or continuing the therapy are all of that sort. Return \
+{"conditions": []} only when the whole text is.
 5. Extract only what is written. Nothing implied, nothing from medical knowledge.
-6. Set "negated": true when the sentence forbids the condition rather than \
+6. Set "negated": true when the text forbids the condition rather than \
 requiring it: "Keine vorherige systemische Behandlung", "Ohne Therapie mit \
 Checkpoint-Inhibitoren", "Es hat keine vorangehende Behandlung mit \
 PARP-Inhibitoren stattgefunden". The condition itself is written normally; the \
@@ -304,34 +249,7 @@ Example output:
 refraktärem Multiplem Myelom", "any_of": ["Multiples Myelom"]}]}"""
 
 
-_POINT_RULES = """
-The input is numbered word by word. Instead of copying the text of a condition,
-give "start" and "end": the index of its first and last word, both inclusive.
-
-Example input:
-[0]In [1]Kombination [2]mit [3]Nivolumab [4]fuer [5]die [6]Erstlinienbehandlung \
-[7]bei [8]Erwachsenen
-
-Example output:
-{"conditions": [
-{"kind": "combination_partner", "start": 0, "end": 3, "partner": "Nivolumab"},
-{"kind": "prior_therapy", "start": 6, "end": 6, "min_count": 0, "max_count": 0},
-{"kind": "age", "start": 8, "end": 8, "min_years": 18}
-]}
-
-Never write the words themselves into the answer. The indices are printed next
-to each word, so they are read, not counted."""
-
 SYSTEM = pathlib.Path(PROMPT).read_text() if PROMPT else _DEFAULT_SYSTEM
-if POINT:
-    # Replace the span rule and the copied-span example wholesale: leaving them
-    # in would ask for both at once, which is the kind of double obligation that
-    # cost span fidelity last time.
-    SYSTEM = SYSTEM[: SYSTEM.index("Example input:")] + _POINT_RULES.lstrip()
-if not GROUP:
-    # drop the grouping rule when groups are unrepresentable, so the prompt does
-    # not ask for something the grammar forbids
-    SYSTEM = re.sub(r"2\. When the sentence says.*?never another group\.\n", "", SYSTEM, flags=re.DOTALL)
 if DX_BLOCK:
     # `_dx` asks for the disease once per block, so it must stop competing with
     # the obligations here. The grammar already forbids it; saying so as well
@@ -340,16 +258,6 @@ if DX_BLOCK:
     SYSTEM = SYSTEM.replace(", and give the disease one diagnosis, not one per criterion", "")
     SYSTEM += ('\n\nDo not name the disease. It is extracted separately, and "diagnosis"'
                " is not one of the kinds above.")
-
-
-def _slice(words: list[str], c) -> dict:
-    """Word indices back to a span. `segment.plain` collapses whitespace, so
-    joining with single spaces reproduces the source exactly."""
-    lo = max(0, min(c.start, len(words) - 1))
-    hi = max(lo, min(c.end, len(words) - 1))
-    d = c.model_dump()
-    d.pop("start"), d.pop("end")
-    return d | {"span": " ".join(words[lo : hi + 1])}
 
 
 #: Every answer exactly as the endpoint returned it, before `_conditions`
@@ -420,7 +328,7 @@ def _objects(raw: str) -> list[dict]:
     return [o for o in out if isinstance(o, dict)]
 
 
-def _conditions(raw: str, words: list[str] | None = None, model: type | None = None) -> list:
+def _conditions(raw: str, model: type | None = None) -> list:
     """One model answer to conditions.
 
     A truncated generation is the one way guided decoding still yields
@@ -437,7 +345,7 @@ def _conditions(raw: str, words: list[str] | None = None, model: type | None = N
         TRUNCATED += 1
     else:
         try:
-            return _validate(payload, words, model)
+            return _validate(payload, model)
         except ValidationError:
             # A complete answer the contract refuses. Counted apart from
             # truncation, because tightening a field used to show up as a
@@ -447,59 +355,35 @@ def _conditions(raw: str, words: list[str] | None = None, model: type | None = N
     out = []
     for obj in _objects(raw):
         try:
-            out += _validate({"conditions": [obj]}, words, model)
+            out += _validate({"conditions": [obj]}, model)
         except ValidationError:
             continue
     return out
 
 
-def _ungroup(conds: list) -> list:
-    """`Group` is the grammar's disjunction; `AnyOf` is the contract's.
-
-    Converted at the boundary, so the guard chain and `AllOf` see one shape. A
-    group of one member is unwrapped: the 8B answered single conditions that
-    way, and a one-member disjunction is the surrounding conjunction anyway.
-    """
-    out = []
-    for c in conds:
-        if not isinstance(c, Group):
-            out.append(c)
-        elif len(c.of) == 1:
-            out.append(c.of[0])
-        elif c.of:
-            out.append(AnyOf(of=list(c.of)))
-    return out
-
-
-def _validate(payload: dict, words: list[str] | None, model: type | None = None) -> list:
-    if model is not None:
-        return _ungroup(model.model_validate(payload).conditions)
-    if POINT:
-        pointed = Pointed.model_validate(payload).conditions
-        return [LEAF.validate_python(_slice(words or [], c)) for c in pointed]
-    return _ungroup(Extracted.model_validate(payload).conditions)
+def _validate(payload: dict, model: type | None = None) -> list:
+    return list((model or Extracted).model_validate(payload).conditions)
 
 
 def _ask(units: list[str]) -> list[list]:
     """One constrained call per unit, conditions back in the same order."""
     if not units:
         return []
-    shown = [number(u) if POINT else u for u in units]
     if BACKEND == "pydantic_ai":
         from . import agent as pai
 
         global FAILED
-        got = pai.extract(shown, SYSTEM, Extracted, MODEL, BASE_URL, OUT,
+        got = pai.extract(units, SYSTEM, Extracted, MODEL, BASE_URL, OUT,
                           workers=WORKERS)
         for u, (_, raw, usage) in zip(units, got, strict=True):
             _record({"pass": "clause", "unit": u, "answer": raw, "usage": usage})
         FAILED += sum(1 for o, _, _ in got if o is None)
         return [list(o.conditions) if o else [] for o, _, _ in got]
-    convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}] for s in shown]
+    convs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": u}] for u in units]
     raw = remote.generate(convs, BASE_URL, MODEL, SCHEMA, OUT, workers=WORKERS)
     for u, t in zip(units, raw, strict=True):
         _record({"pass": "clause", "unit": u, "answer": t})
-    return [_conditions(t, u.split()) for t, u in zip(raw, units, strict=True)]
+    return [_conditions(t) for t in raw]
 
 
 def _dx(segs: list[str]) -> list:
@@ -510,8 +394,6 @@ def _dx(segs: list[str]) -> list:
     disease is a property of the block, so this is also the pass that can see a
     bare indication title for what it is.
     """
-    # ponytail: copies the span rather than pointing, so POINT does not reach
-    # this pass. Extend `_pointing` over Diagnosis if a pointed run needs it.
     text = "\n".join(segs).strip()
     if not DX_BLOCK or not text:
         return []
@@ -531,73 +413,45 @@ def _dx(segs: list[str]) -> list:
 
 
 def _flat(answers: list[list], extra: list | None = None):
-    out = one_prescriber(
-        named_therapy(graded(dedupe(negate(split_partners((extra or []) + [c for a in answers for c in a])))))
-    )
+    out = chain((extra or []) + [c for a in answers for c in a])
     return AllOf(of=out) if out else None
 
 
-def _entry(segs: list[str]):
-    """Extract per clause, and take the tree from the text rather than the model.
+def _entry(text: str):
+    """One call, the block's prose as written.
 
-    The structure parser has already read the layout: a heading introducing a
-    list, its items, and whether the introduction says they are cumulative or
-    alternatives. So a disjunction becomes an AnyOf because the German says
-    "einer oder mehrere", not because a model inferred it from a fragment that
-    never contained the heading.
+    There is no routing and no structure parser in front of this any more. The
+    router decided which sentences the model was allowed to see, by matching a
+    German cue anywhere in a <br>-delimited segment and filing the whole
+    segment under it, so an indication sitting beside a stopping rule went to
+    `obligation` and the model was never shown it: 756 condition sentences
+    across 426 of 1,600 texts. Every fix was another cue, and the cue list was
+    the thing deciding what the compiler could possibly find.
+
+    The structure parser went with it. It read a bulleted list's heading to
+    decide whether the items were cumulative or alternatives, which is a real
+    reading of the layout, but it only ever applied to lists carrying an
+    explicit introduction and it bought that at the cost of being the only
+    thing that could produce an `AnyOf`.
+
+    So the model is handed the block and says what it finds. What it may say is
+    still the grammar's business, and the span check still rejects anything it
+    did not copy.
     """
-    dx = _dx(segs)
-    if UNIT == "block":
-        # one call, the whole text, no tree to hang the answers on
-        return _flat(_ask(segs), dx)
-    if UNIT == "routed":
-        # the router's filtering, but no splitting: everything it kept, joined
-        # into one call. Isolates the two halves of the clause pipeline, which
-        # change together everywhere else -- "block" is unrouted and unsplit,
-        # "clause" is routed and split, and only this says which of the two
-        # the recall depends on.
-        return _flat(_ask(["\n".join(segs)]) if segs else [], dx)
-    if UNIT == "segment":
-        return _flat(_ask(segs), dx)
-
-    tree = structure.parse(segs)
-    units = structure.clauses(tree)
-    answers = dict(zip(units, _ask(units), strict=True))
-
-    # the disease holds for the whole block, so it sits beside the clauses
-    out: list = list(dx)
-    for node in tree:
-        if isinstance(node, structure.Clause):
-            out += answers.get(node.text, [])
-            continue
-        # the introduction's own conditions hold for every alternative, so they
-        # sit beside the group rather than inside it
-        out += answers.get(node.intro, []) if node.intro else []
-        found = [c for child in node.children for c in answers.get(child.text, [])]
-        if not found:
-            continue
-        # a group of one is AllOf with extra steps, and a cumulative group is
-        # already what the surrounding AllOf means
-        if node.connective == "any" and len(found) > 1:
-            out.append(AnyOf(of=found))
-        else:
-            out += found
-
-    out = one_prescriber(named_therapy(graded(dedupe(negate(split_partners(out))))))
-    return AllOf(of=out) if out else None
+    if not text.strip():
+        return None
+    dx = _dx([text])
+    return _flat(_ask([text]), dx)
 
 
 def compile_block(block: dict) -> Limitatio:
     """The model replaces `entry` and nothing else.
 
-    The text, the codes and the three non-predicate buckets are all routed by
-    regex, so the baseline builds the shell and no model goes near the payment
-    or cross-reference prose.
+    `route.record` fills the rest -- text, codes, obligations, payment,
+    cross-references -- by routing the markup. The model is not filtered by
+    that routing: it is handed the whole block, breaks and all.
     """
-    # ponytail: one generate call per block, so the batch is the ~3 condition
-    # segments of that block and the GPU idles between blocks. Upgrade path is a
-    # compile_blocks(blocks) that flattens every segment of the corpus into one
-    # call, which needs build.compile_all to hand over all blocks at once.
-    lim = baseline.compile_block(block)
-    segs = segment.split_routed(block.get("description") or "").get("condition", [])
-    return lim.model_copy(update={"entry": _entry(segs), "compiler": NAME})
+    html = block.get("description") or ""
+    return DE.record(block).model_copy(
+        update={"entry": _entry(MARKUP.lines(html)), "compiler": NAME}
+    )

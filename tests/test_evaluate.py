@@ -3,7 +3,7 @@
 
 import synth
 from limitatio_core.evaluate import evaluate, report
-from limitatio_core.schema import Age, AllOf, AnyOf, Case, CombinationPartner, DoseCeiling
+from limitatio_core.schema import Age, AllOf, AnyOf, Case, CombinationPartner, DoseCeiling, branches
 
 A = Age(span="Erwachsenen", min_years=18)
 C = CombinationPartner(span="in Kombination mit Nivolumab", partner="Nivolumab")
@@ -75,23 +75,32 @@ def test_report_lists_violated_and_missing():
 
 
 def test_property_ablate_and_violate_every_leaf(compiled):
-    """For every predicate the baseline compiles off the real corpus:
+    """For every predicate the rules compile off the real corpus:
     satisfying -> True, drop one condition's field -> None, contradict it -> False.
 
     This is what catches a dropped or mis-wired clause. It tests the evaluator,
     not the compiler: see the note in synth.py.
     """
     lims, _ = compiled
-    preds = [x.entry for x in lims if x.entry and x.entry.of and synth.satisfiable(x.entry)]
-    assert len(preds) > 20, f"only {len(preds)} testable predicates"
+    cases = [(x.entry, b) for x in lims if x.entry and x.entry.of
+             for b in branches(x.entry) if b and synth.satisfiable(b)]
+    assert len(cases) > 20, f"only {len(cases)} testable branches"
 
-    for node in preds:
-        assert evaluate(node, synth.satisfying(node)) is True
-        for i in range(len(node.of)):
-            assert evaluate(node, synth.ablated(node, i)) is None
-            bad = synth.violated(node, i)
+    for node, branch in cases:
+        alone = len(branches(node)) == 1
+        assert evaluate(node, synth.satisfying(branch)) is True
+        for i in range(len(branch)):
+            # With one branch the verdict is exactly unknown. With several, the
+            # case satisfies one branch and says nothing about the others, so
+            # ablating inside it leaves the node unknown and violating leaves it
+            # unknown too -- another route might still carry the patient, which
+            # is what the disjunction means. Either way it must stop being True.
+            got = evaluate(node, synth.ablated(branch, i))
+            assert got is None if alone else got is not True
+            bad = synth.violated(branch, i)
             if bad is not None:
-                assert evaluate(node, bad) is False
+                got = evaluate(node, bad)
+                assert got is False if alone else got is not True
 
 
 def test_prior_therapy_matches_in_both_directions():
@@ -199,3 +208,32 @@ def test_a_negated_scalar_still_decides_because_the_comparison_settles_it():
     assert evaluate(too_old, Case(age_years=80)) is False
     assert evaluate(too_old, Case(age_years=60)) is True
     assert evaluate(too_old, Case()) is None
+
+
+def test_two_routes_to_coverage_are_alternatives_not_a_contradiction():
+    """24 of the 50 annotated blocks state more than one independent route to
+    coverage, and a flat `AllOf` reads them as one impossible patient. The
+    contract has carried `AnyOf` all along with nothing able to produce one, so
+    this pins what a routed predicate must do before a compiler emits any.
+
+    The last case is the one that matters: a disjunction is satisfied by one
+    member, so the risk of making it producible is a silent approval.
+    """
+    from limitatio_core.evaluate import contradictions
+    from limitatio_core.schema import AnyOf, Diagnosis
+
+    child = AllOf(of=[Age(span="Kindern ab 2 Jahren", min_years=2, max_years=17),
+                      Diagnosis(span="Morbus Pompe", any_of=["Morbus Pompe"])])
+    adult = AllOf(of=[Age(span="Erwachsenen", min_years=18),
+                      Diagnosis(span="Morbus Pompe", any_of=["Morbus Pompe"])])
+    routed = AnyOf(of=[child, adult])
+
+    assert len(branches(routed)) == 2
+    # Flattened, the two age bands cross and the block refuses everybody.
+    assert contradictions(AllOf(of=[*child.of, *adult.of]))
+    assert contradictions(routed) == []
+
+    assert evaluate(routed, Case(age_years=5, diagnosis=["Morbus Pompe"])) is True
+    assert evaluate(routed, Case(age_years=40, diagnosis=["Morbus Pompe"])) is True
+    assert evaluate(routed, Case(age_years=17)) is None, "silent on the disease"
+    assert evaluate(routed, Case(age_years=40, diagnosis=["Diabetes"])) is False

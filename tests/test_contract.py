@@ -8,7 +8,7 @@ clause that refuses what the prose allows second.
 """
 
 import pytest
-from limitatio_compile.compiler import named_therapy
+from limitatio_compile.compiler.guards import named_therapy
 from limitatio_core.evaluate import report
 from limitatio_core.match import names, within
 from limitatio_core.schema import (
@@ -324,13 +324,13 @@ def test_the_guards_count_what_they_drop():
     `test_boundary` drops every `limitatio_compile` module from `sys.modules`,
     so a counter read after it would belong to a different module object than
     the function that incremented it."""
-    from limitatio_compile import compiler
+    from limitatio_compile.compiler import guards
 
-    compiler.reset_drops()
-    compiler.named_therapy([PriorTherapy(span="bei Progression", any_of=["Progression"])])
-    compiler.named_therapy([PriorTherapy(span="nach Cabozantinib bei Progression",
+    guards.reset_drops()
+    guards.named_therapy([PriorTherapy(span="bei Progression", any_of=["Progression"])])
+    guards.named_therapy([PriorTherapy(span="nach Cabozantinib bei Progression",
                                          any_of=["Cabozantinib", "Progression"])])
-    assert compiler.drops() == {"named_therapy": 1, "named_therapy_narrowed": 1}
+    assert guards.drops() == {"named_therapy": 1, "named_therapy_narrowed": 1}
 
 
 def test_a_predicate_that_refuses_everybody_is_reported():
@@ -360,13 +360,13 @@ def test_specialty_clauses_collapse_into_the_disjunction_the_prose_states():
     einem Facharzt für Rheumatologie oder -" -- one title per bullet, so the
     splitter produced a clause each and the chain conjoined them into a block
     that refused every prescriber."""
-    from limitatio_compile import compiler
+    from limitatio_compile.compiler import guards
     from limitatio_core.evaluate import contradictions
 
     clauses = [PrescriberSpecialty(span="Facharzt für Endokrinologie",
                                    any_of=["Endokrinologie / Diabetologie"]),
                PrescriberSpecialty(span="Facharzt für Rheumatologie", any_of=["Rheumatologie"])]
-    merged = compiler.one_prescriber(clauses)
+    merged = guards.one_prescriber(clauses)
     assert len(merged) == 1
     assert merged[0].any_of == ["Endokrinologie / Diabetologie", "Rheumatologie"]
     assert contradictions(AllOf(of=merged)) == []
@@ -375,42 +375,131 @@ def test_specialty_clauses_collapse_into_the_disjunction_the_prose_states():
 def test_an_institution_clause_is_not_merged_away():
     """Soliris asks for a specialist *and* a university centre, which is a
     genuine conjunction, so only the title-bearing clauses collapse."""
-    from limitatio_compile import compiler
+    from limitatio_compile.compiler import guards
 
     clauses = [PrescriberSpecialty(span="Facharzt für Nephrologie", any_of=["Nephrologie"]),
                PrescriberSpecialty(span="nur in Universitätszentren",
                                    institution="Universitätszentrum")]
-    assert len(compiler.one_prescriber(clauses)) == 2
+    assert len(guards.one_prescriber(clauses)) == 2
 
 
 def test_a_specialty_capture_goes_through_the_vocabulary():
     """The raw capture ran to the next punctuation, so it swallowed the
     conjunction and the verb, and 179 of 344 values in the shipped artifact
     were exactly 60 characters, the regex cap."""
-    from limitatio_compile.compiler.baseline import _conditions
+    from limitatio_compile.compiler.rules import conditions
 
-    out = _conditions("Die Behandlung muss durch einen Facharzt für Endokrinologie oder "
+    out = conditions("Die Behandlung muss durch einen Facharzt für Endokrinologie oder "
                       "Rheumatologie erfolgen")
     spec = [c for c in out if c.kind == "prescriber_specialty"]
     assert [c.any_of for c in spec] == [["Endokrinologie / Diabetologie", "Rheumatologie"]]
 
 
-def test_a_model_group_becomes_the_contract_s_disjunction():
-    """`Group` is the grammar's one-level disjunction and `AnyOf` is the
-    contract's. Converting at the boundary is what lets `AllOf` hold it: a run
-    with grouping enabled crashed on `AllOf(of=[Group(...)])` and lost every
-    prediction it had paid for."""
-    from limitatio_compile.compiler.llm import Group, _ungroup
-    from limitatio_core.schema import Age, AllOf, AnyOf, DoseCeiling
+def test_a_predicate_that_restricts_nothing_is_refused():
+    """Seven of the nine kinds already refuse to be built empty. `age` did not,
+    and a bound-less age is true of every patient who states one -- as a block's
+    only condition, an unconditional approval that no span check can see,
+    because the span is real prose and only the fields are empty.
 
-    pair = Group(of=[DoseCeiling(span="maximal 600 mg alle zwei Wochen", mg=600,
-                                 per="week", per_n=2),
-                     DoseCeiling(span="1200 mg alle vier Wochen", mg=1200,
-                                 per="week", per_n=4)])
-    lone = Group(of=[Age(span="Erwachsenen", min_years=18)])
+    Measured when it was added: zero in the shipped artifacts, one in each of
+    eight predictions files in `eval/`, so roughly one per fifty-block run.
+    """
+    from limitatio_core.schema import Age
+    from pydantic import ValidationError
 
-    out = _ungroup([pair, lone])
-    assert isinstance(out[0], AnyOf) and [c.mg for c in out[0].of] == [600, 1200]
-    # a group of one is the surrounding conjunction, so it is unwrapped
-    assert isinstance(out[1], Age)
-    assert AllOf(of=out).of[0].kind == "any_of"
+    assert Age(span="ab 18 Jahren", min_years=18)
+    assert Age(span="bis 4 Jahren", max_years=4)
+    with pytest.raises(ValidationError, match="bounds the age"):
+        Age(span="jedes Alter")
+
+
+def test_a_prescriber_disjunction_needs_no_field_of_its_own():
+    """"Facharzt *oder* Universitätsklinik" is five blocks of the annotated
+    sample against Soliris's one genuine "and". The connective belongs in the
+    tree rather than in a flag on the kind: one `PrescriberSpecialty` carrying
+    both halves is the conjunction, and two of them under `AnyOf` is the
+    disjunction, which is the same mechanism every other disjunction uses.
+    """
+    from limitatio_core.evaluate import evaluate
+    from limitatio_core.schema import AnyOf, Case, PrescriberSpecialty
+
+    spec = PrescriberSpecialty(span="Facharzt für Dermatologie",
+                               any_of=["Dermatologie und Venerologie"])
+    inst = PrescriberSpecialty(span="Universitätsklinik", institution="Universitätsklinik")
+    both = PrescriberSpecialty(span="beides", any_of=["Dermatologie und Venerologie"],
+                               institution="Universitätsklinik")
+    either = AnyOf(of=[spec, inst])
+
+    only_spec = Case(prescriber_specialty="Dermatologie und Venerologie")
+    assert evaluate(both, only_spec) is None, "the conjunction still wants the centre"
+    assert evaluate(either, only_spec) is True
+    assert evaluate(either, Case(institution="Universitätsklinik")) is True
+    assert evaluate(either, Case()) is None
+    assert evaluate(either, Case(prescriber_specialty="Urologie",
+                                 institution="Bezirksspital")) is False
+
+
+def test_monotherapy_is_the_clause_nobody_could_write():
+    """`CombinationPartner` names one partner, so "als Monotherapie" and "kein
+    weiteres systemisches Arzneimittel" had no expression -- and a clause nobody
+    can write is a clause nobody can violate, so a patient on a forbidden
+    combination had nothing to fail and the block read as satisfied. Six entries
+    over six blocks in round 1, seventeen in the round before.
+
+    The negated form is a requirement to be combined with something unnamed,
+    which the texts do state as "nur in Kombination".
+    """
+    from limitatio_core.evaluate import contradictions, evaluate
+    from limitatio_core.schema import AnyOf, Case, CombinationPartner, Monotherapy
+
+    alone = Monotherapy(span="als Monotherapie")
+    assert evaluate(alone, Case()) is None, "silence is a gap, not compliance"
+    assert evaluate(alone, Case(combination_partners=[])) is True
+    assert evaluate(alone, Case(combination_partners=["Rituximab"])) is False
+
+    combined = Monotherapy(span="nur in Kombination", negated=True)
+    assert evaluate(combined, Case(combination_partners=["Rituximab"])) is True
+    assert evaluate(combined, Case(combination_partners=[])) is False
+
+    # Alone and with-a-partner is a real contradiction in one conjunction and a
+    # real choice across two routes, which is how the prose usually states it.
+    withx = CombinationPartner(span="in Kombination mit Rituximab", partner="Rituximab")
+    assert contradictions(AllOf(of=[alone, withx]))
+    assert contradictions(AnyOf(of=[AllOf(of=[alone]), AllOf(of=[withx])])) == []
+
+
+def test_a_washout_window_is_not_a_lifetime_exclusion():
+    """Keytruda forbids a checkpoint inhibitor *within* a window and Oyavas
+    measures its window from the end of the prior therapy. With no time relation
+    on `PriorTherapy` both compiled as "never had it", which is not a gap but a
+    wrong answer in the direction that costs coverage: it refuses patients the
+    prose covers. Fourteen temporal entries over ten blocks in round 1, and this
+    is the one that answers wrongly rather than abstaining.
+    """
+    from limitatio_core.evaluate import evaluate, report
+    from limitatio_core.schema import Case, PriorTherapy, PriorTherapyRecord
+
+    lifetime = PriorTherapy(span="keine vorherige Behandlung", any_of=["Pembrolizumab"],
+                            negated=True)
+    washout = PriorTherapy(span="innerhalb der letzten 6 Monate", any_of=["Pembrolizumab"],
+                           negated=True, within_months=6)
+    had = lambda m: Case(prior_therapies=[PriorTherapyRecord(name="Pembrolizumab",
+                                                             ended_months_ago=m)])
+
+    # Inside the window both agree, and they must: the exposure is recent.
+    assert evaluate(lifetime, had(3)) is False
+    assert evaluate(washout, had(3)) is False
+
+    # Outside it they diverge, and this is the patient the change exists for.
+    assert evaluate(lifetime, had(24)) is False, "the old reading refuses"
+    assert evaluate(washout, had(24)) is True
+
+    # An undated therapy could fall either side, so the clause asks rather than
+    # guesses, and the span turns up in `missing` for the request to answer.
+    assert evaluate(washout, had(None)) is None
+    assert report(washout, had(None))["missing"] == [
+        {"span": "innerhalb der letzten 6 Monate", "kind": "prior_therapy"}]
+
+    # Nothing about the untimed readings changes.
+    assert evaluate(washout, Case(prior_therapies=[])) is True
+    assert evaluate(washout, Case()) is None

@@ -1,13 +1,19 @@
-"""Rule-based compiler: the honest baseline the model has to beat.
+"""Regex rules that compile a predicate, for the path that needs no model.
 
-It exists for two reasons. It is the number any LLM compiler must be reported
-against, and it makes the pipeline work end to end today with no API key. The
-LLM compiler slots in behind the same signature, `compile_block(block) ->
-Limitatio`.
+These shipped as `compiler.baseline` until 2026-12-17, where their job was to
+be the number the model was reported against. That comparison is retired: a
+regex can only find what somebody already named, which is the objection
+`docs/exploratory-schema.md` makes to a confirmatory sweep, so reporting an
+extraction model against one measures the rule list and not the task.
+
+They stay for the other job, which was never a baseline's. `limitatio-eval`
+gates CI over the 52-record sample and `conftest.compiled` loads predicates
+into Postgres, both with no API key; and `test_evaluate` ablates real
+predicates, which needs more than twenty of them. A snapshot can still be
+compiled end to end on a laptop.
 
 Precision over recall by design. Each rule emits the matched substring as its
-span, so spans.verify passes by construction and spans.coverage measures what
-the rules miss.
+span, so spans.verify passes by construction.
 """
 
 import re
@@ -16,21 +22,18 @@ from limitatio_core.schema import (
     Age,
     AllOf,
     CombinationPartner,
-    CrossReference,
     DoseCeiling,
     Limitatio,
-    Obligation,
-    PaymentMechanics,
     PrescriberSpecialty,
     PriorTherapy,
     RiskProfile,
 )
 from limitatio_core.vocab import specialty as canon_specialty
 
-from .. import segment
-from . import dedupe, graded, named_therapy, negate, one_prescriber, split_partners
+from ..route import DE
+from .guards import chain
 
-NAME = "baseline"
+NAME = "rules"
 
 PER = {
     "täglich": "day",
@@ -57,7 +60,7 @@ RE_SPECIALTY = re.compile(r"Fach(?:ärzte|ärztinnen|arzt)\w*\s+(?:der|für)\s+(
 RE_RISK = re.compile(r"intermedi(?:ä|ae)r\w*\s*/\s*ung(?:ü|ue)nstig\w*\s+Risikoprofil", re.IGNORECASE)
 
 
-def _conditions(seg: str) -> list:
+def conditions(seg: str) -> list:
     """High-precision rules over one routed 'condition' segment."""
     out = []
 
@@ -105,25 +108,10 @@ def _conditions(seg: str) -> list:
 
 
 def compile_block(block: dict) -> Limitatio:
-    html = block.get("description") or ""
-    routed = segment.split_routed(html)
-    conds = one_prescriber(named_therapy(graded(dedupe(negate(split_partners(
-            [c for seg in routed.get("condition", []) for c in _conditions(seg)]))))))
-
-    return Limitatio(
-        trademark=block.get("trademark") or "",
-        indication_code=block.get("indication_code"),
-        valid_from=block.get("valid_from"),
-        valid_to=block.get("valid_to"),
-        text=segment.plain(html),
-        entry=AllOf(of=conds) if conds else None,
-        obligations=[Obligation(span=s, note="post-approval") for s in routed.get("obligation", [])],
-        payment=[PaymentMechanics(span=s) for s in routed.get("payment", [])],
-        cross_refs=[
-            CrossReference(span=s, partner=(m.group(1) if (m := RE_COMBO.search(s)) else ""))
-            for s in routed.get("cross_ref", [])
-        ],
-        requires_cost_approval=bool(routed.get("cost_approval")),
-        transmit_code=segment.transmit_code(html),
-        compiler=NAME,
+    """The same signature every compiler has, so `compile_all` takes it."""
+    conds = chain(
+        [c for seg in DE.conditions(block.get("description") or "") for c in conditions(seg)]
+    )
+    return DE.record(block).model_copy(
+        update={"entry": AllOf(of=conds) if conds else None, "compiler": NAME}
     )

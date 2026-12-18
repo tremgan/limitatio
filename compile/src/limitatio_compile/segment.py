@@ -1,9 +1,17 @@
-"""Deterministic segmentation and routing of a Limitatio description.
+"""Decoding a Limitatio description: markup in, text out.
 
 Measured over the 4,953 live limitation blocks (2026-12): 85% carry <br>, 48%
 carry a bold run, and splitting on the markup yields segments averaging 168
-characters with only 2 over 1,500. The markup does most of the parsing, so no
-model is needed before this point.
+characters with only 2 over 1,500. The markup is the author's own division of
+the text and it is the same markup in all three official languages, so it is
+the one structure signal this pipeline can read without a word list.
+
+Nothing here decides what a sentence means. Routing used to, and it lived in
+this module, which made the model path depend on a German cue list: a cue
+anywhere in a <br>-delimited segment filed the whole segment, so an indication
+beside a stopping rule went to `obligation` and the model was never shown it,
+across 426 of 1,600 texts. `route` holds that now, where being
+language-specific is the module's stated job.
 """
 
 import html as _html
@@ -20,101 +28,52 @@ _TAGS = (
 )
 TAG = re.compile(rf"</?(?:{_TAGS})\b[^>]*>", re.IGNORECASE)
 DROP = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
+# A declaration or a comment, which `TAG` does not match because it has no tag
+# name: 126 blocks are a whole HTML document and 65 of them put a literal
+# "<!DOCTYPE html>" at the head of the text the compiler is given. Anchored on
+# "<!" so the raw "<" in a threshold such as "<25 nmol/l" is untouched.
+DECL = re.compile(r"<!--.*?-->|<![^>]*>", re.DOTALL)
 BOLD = re.compile(r"<(?:b|strong)>(.*?)</(?:b|strong)>", re.IGNORECASE | re.DOTALL)
 
-PAYMENT = re.compile(
-    r"Fabrikabgabepreis|erstattet dem Krankenversicherer|R(?:ü|ue)ckerstattung|Mehrwertsteuer",
-    re.IGNORECASE,
-)
-COST_APPROVAL = re.compile(r"bedarf der Kostengutsprache|Kostengutsprache durch den", re.IGNORECASE)
-TRANSMIT = re.compile(r"Code ist an den Krankenversicherer zu (?:ü|ue)bermitteln[:\s]*([\d.]+)", re.IGNORECASE)
-CROSS_REF = re.compile(r"dessen Limitation|in dessen Limitierung|Kombinationspartner", re.IGNORECASE)
-# Duties attached to the request or to the registry, never criteria a patient
-# meets. Two blocks of the annotated sample, Soliris and Vyndaqel, supplied 60
-# of 99 excess conditions in the first Apertus run, almost all from prose like
-# this reaching a model that then dutifully extracted it.
-DUTY = re.compile(
-    r"dokumentiert werden|zu dokumentieren|in einem Register|[-\w]*Register\b|"
-    r"zu erfassen|erfasst werden|erfasst und berichtet|verschickt regelmässig|"
-    r"Expertenbeirat|Referenzzentren|anonymisierte Patientendaten|"
-    r"Kontaktadresse|ist verpflichtet|zu melden\b",
-    re.IGNORECASE,
-)
 
-# A segment can carry a duty and a restriction at once: Soliris says the
-# indication may be set "nur in Universitätszentren" in the same sentence that
-# describes keeping the register. The restriction is the entry condition and
-# wins, because losing it is a silent approval while keeping the duty with it
-# only costs precision.
-RESTRICTION = re.compile(
-    r"\bdarf nur\b|\bd(?:ü|ue)rfen nur\b|\bkann nur\b|\bnur in\b|\bnur durch\b|"
-    r"\bnur bei\b|\bnur f(?:ü|ue)r\b|Fach(?:arzt|(?:ä|ae)rzt)",
-    re.IGNORECASE,
-)
+class Segmenter:
+    """The markup dialect, and no opinion about the text it decodes.
 
-# A heading that turns everything after it into post-approval prose. Routing is
-# per segment and cannot see context, but these sections run to the end of the
-# block in every text checked, so the route sticks. It is what separates
-# Vyndaqel's "- NT-pro BNP >= 600pg/ml", an entry criterion, from its
-# "- substanzieller klinischer Verschlechterung", a stopping rule, when the two
-# are identical in form and differ only in what they sit under.
-SECTION_OBLIGATION = re.compile(
-    r"^\s*(Therapiefortsetzung|Therapiefortf(?:ü|ue)hrung|Therapieabbruch|"
-    r"Abbruchkriterien|Verlaufskontrolle)\b",
-    re.IGNORECASE,
-)
+    An object rather than four functions because the dialect is the state --
+    which tags are real, which of them the author uses as a line break, what
+    counts as a declaration -- and because that state is the one part of the
+    old module that holds for German, French and Italian alike. A second
+    language needs another `route.Router`, never another Segmenter.
+    """
 
-OBLIGATION = re.compile(
-    r"bis zur Progression|abzubrechen|ist die Behandlung|beschr(?:ä|ae)nkt|"
-    r"Therapieabbruch|nicht l(?:ä|ae)nger als",
-    re.IGNORECASE,
-)
+    def __init__(self) -> None:
+        self.tag, self.drop, self.decl, self.bold, self.split = TAG, DROP, DECL, BOLD, SPLIT
 
-Route = str  # "payment" | "cost_approval" | "transmit" | "cross_ref" | "obligation" | "condition"
+    def plain(self, html: str) -> str:
+        t = self.decl.sub(" ", self.drop.sub(" ", html or ""))
+        return re.sub(r"\s+", " ", _html.unescape(self.tag.sub(" ", t))).strip()
+
+    def segments(self, html: str) -> list[str]:
+        return [s for s in (self.plain(p) for p in self.split.split(html or "")) if s]
+
+    def lines(self, html: str) -> str:
+        """The whole text with the author's line breaks kept.
+
+        `plain` collapses them to a space, which runs two sentences together at
+        5,054 of 17,072 breaks and leaves a <li> list as one unpunctuated run:
+        BCG-medac's three alternative indications arrive as a single sentence
+        with nothing to tell the members apart. A model reading the block needs
+        the breaks; `spans.norm` flattens whitespace before every substring
+        test, so a span copied across one still verifies against `text`.
+        """
+        return "\n".join(self.segments(html))
+
+    def titles(self, html: str) -> list[str]:
+        """Bolded runs, which in practice hold the indication heading."""
+        return [t for p in self.bold.findall(html or "") if (t := self.plain(p))]
 
 
-def plain(html: str) -> str:
-    t = DROP.sub(" ", html or "")
-    return re.sub(r"\s+", " ", _html.unescape(TAG.sub(" ", t))).strip()
-
-
-def titles(html: str) -> list[str]:
-    """Bolded runs, which in practice hold the indication heading."""
-    return [plain(t) for t in BOLD.findall(html or "") if plain(t)]
-
-
-def segments(html: str) -> list[str]:
-    return [s for s in (plain(p) for p in SPLIT.split(html or "")) if s]
-
-
-def route(seg: str) -> Route:
-    """Cheap rules first. Only 'condition' segments need a model."""
-    if PAYMENT.search(seg):
-        return "payment"
-    if TRANSMIT.search(seg):
-        return "transmit"
-    if COST_APPROVAL.search(seg):
-        return "cost_approval"
-    if CROSS_REF.search(seg):
-        return "cross_ref"
-    if (OBLIGATION.search(seg) or DUTY.search(seg)) and not RESTRICTION.search(seg):
-        return "obligation"
-    return "condition"
-
-
-def split_routed(html: str) -> dict[Route, list[str]]:
-    out: dict[Route, list[str]] = {}
-    sticky = False
-    for s in segments(html):
-        if SECTION_OBLIGATION.match(s):
-            sticky = True
-        r = route(s)
-        if sticky and r == "condition" and not RESTRICTION.search(s):
-            r = "obligation"
-        out.setdefault(r, []).append(s)
-    return out
-
-
-def transmit_code(html: str) -> str | None:
-    m = TRANSMIT.search(plain(html))
-    return m.group(1) if m else None
+#: ponytail: one dialect, so one instance. A second would mean the feed started
+#: emitting markup this one mis-reads, which is a reason to measure, not to
+#: parameterise now.
+MARKUP = Segmenter()

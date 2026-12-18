@@ -4,7 +4,7 @@ The kind is where the model puts whatever the schema has no room for, so the
 cases that matter are the ones that look like a severity and are not one.
 """
 
-from limitatio_compile.compiler import graded
+from limitatio_compile.compiler.guards import graded
 from limitatio_core.schema import Diagnosis, Severity
 
 

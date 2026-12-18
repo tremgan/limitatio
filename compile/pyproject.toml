@@ -2,6 +2,7 @@
 name = "limitatio-compile"
 version = "0.1.0"
 description = "Compiles Swiss Spezialitaetenliste Limitatio prose into limitatio predicates"
+readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "Remi Tregan" }]
@@ -35,13 +36,11 @@ eval = ["mlflow>=3.0"]
 [project.scripts]
 limitatio-pull = "limitatio_compile.pull:main"
 limitatio-atc = "limitatio_compile.atc:main"
-limitatio-build = "limitatio_compile.build:main"
-limitatio-eval = "limitatio_compile.compiler.eval:main"
-limitatio-predict = "limitatio_compile.compiler.predict:main"
-limitatio-score = "limitatio_compile.compiler.score:main"
-limitatio-audit = "limitatio_compile.compiler.audit:main"
-limitatio-annotate = "limitatio_compile.annotate:main"
-limitatio-union = "limitatio_compile.compiler.union:main"
+limitatio-build = "limitatio_compile.main:main"
+limitatio-eval = "limitatio_compile.eval.scoreboard:main"
+limitatio-predict = "limitatio_compile.eval.predict:main"
+limitatio-score = "limitatio_compile.eval.score:main"
+limitatio-audit = "limitatio_compile.eval.audit:main"
 
 [build-system]
 requires = ["hatchling"]

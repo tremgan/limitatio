@@ -8,7 +8,8 @@ written by a human from the prose, which live in eval/cases/.
 
 from typing import Any
 
-from limitatio_core.schema import Case, Node, PriorTherapyRecord, predicates
+from limitatio_core.evaluate import contradictions
+from limitatio_core.schema import AllOf, Case, PriorTherapyRecord
 
 # condition kind -> the Case field it reads
 FIELD = {
@@ -17,6 +18,7 @@ FIELD = {
     "severity": "severity",
     "prior_therapy": "prior_therapies",
     "combination_partner": "combination_partners",
+    "monotherapy": "combination_partners",
     "prescriber_specialty": "prescriber_specialty",
     "risk_profile": "risk_profile",
     "dose_ceiling": "planned_dose_mg",
@@ -51,6 +53,10 @@ def _satisfy(cond: Any, data: dict) -> None:
             )
     elif k == "combination_partner":
         data.setdefault("combination_partners", []).append(cond.partner)
+    elif k == "monotherapy":
+        # Satisfied by an explicitly empty list, which is the whole distinction
+        # `Case.combination_partners` draws between silent and none.
+        data["combination_partners"] = []
     elif k == "prescriber_specialty":
         # Both halves, because both are now evaluated and a clause naming an
         # institution is not satisfied by a specialty alone.
@@ -98,6 +104,9 @@ def _violate(cond: Any, data: dict) -> bool:
         else:
             # min_count 0 with no names: nothing can be fewer than none.
             return False
+    elif k == "monotherapy":
+        data["combination_partners"] = ["ein anderes Arzneimittel"]
+        return True
     elif k in ("diagnosis", "combination_partner"):
         data[FIELD[k]] = ["zzz-unrelated"]
     elif k == "prescriber_specialty":
@@ -119,10 +128,10 @@ SCALAR = {"age", "severity", "prescriber_specialty", "risk_profile",
 # (Symmetrel, PK Merz, Kisqali) is a real predicate the corpus contains.
 
 
-def _counts_agree(node: Node) -> bool:
-    """Do every prior-therapy count bound in this predicate share one value?"""
+def _counts_agree(conds: list) -> bool:
+    """Do every prior-therapy count bound in this branch share one value?"""
     lo, hi = 0, 10**6
-    for c in predicates(node):
+    for c in conds:
         if c.kind != "prior_therapy" or c.negated:
             continue
         if c.min_count is not None:
@@ -132,37 +141,50 @@ def _counts_agree(node: Node) -> bool:
     return lo <= hi
 
 
-def satisfiable(node: Node) -> bool:
+def satisfiable(conds: list) -> bool:
     """False when two conditions of the same scalar kind disagree, which no single
-    case can satisfy. Such predicates are excluded from the property test."""
-    kinds = [x.kind for x in predicates(node) if x.kind in SCALAR]
+    case can satisfy. Such branches are excluded from the property test.
+
+    A branch, not a predicate. Two age bands in one conjunction are the Evenity
+    failure; the same two bands in two branches of a disjunction are a drug
+    covered for children and for adults, and judging the flattened tree
+    excluded every routed predicate from the property test without saying so.
+    """
+    kinds = [x.kind for x in conds if x.kind in SCALAR]
     if len(kinds) != len(set(kinds)):
         return False
-    if not _counts_agree(node):
+    # And ask the real check for the cross-kind shapes, rather than keeping a
+    # second approximation of it here. Monotherapy beside a required partner is
+    # the one that reaches this: neither kind is scalar, so the duplicate test
+    # above passes it, and `_satisfy` would then write one case satisfying both
+    # by letting whichever ran last win.
+    if contradictions(AllOf(of=list(conds))):
+        return False
+    if not _counts_agree(conds):
         return False
     # A dose ceiling with no quantity always abstains, so no case satisfies the
-    # predicate carrying it and the property test has nothing to assert.
-    if any(c.kind == "dose_ceiling" and c.mg is None for c in predicates(node)):
+    # branch carrying it and the property test has nothing to assert.
+    if any(c.kind == "dose_ceiling" and c.mg is None for c in conds):
         return False
-    return all(_violate(c, {}) for c in predicates(node) if c.negated)
+    return all(_violate(c, {}) for c in conds if c.negated)
 
 
-def satisfying(node: Node) -> Case:
+def satisfying(conds: list) -> Case:
     """A negated condition is satisfied by contradicting the clause it negates.
     `_violate` returns False for kinds it cannot contradict, which `satisfiable`
     already filters out of the property test."""
     data: dict = {}
-    for cond in predicates(node):
+    for cond in conds:
         (_violate if cond.negated else _satisfy)(cond, data)
     return Case(**data)
 
 
-def ablated(node: Node, idx: int) -> Case:
+def ablated(conds: list, idx: int) -> Case:
     """Satisfying case with condition `idx`'s field removed, so it reads as unknown."""
     data: dict = {}
-    for cond in predicates(node):
+    for cond in conds:
         (_violate if cond.negated else _satisfy)(cond, data)
-    target = predicates(node)[idx]
+    target = conds[idx]
     data.pop(FIELD[target.kind], None)
     if target.kind == "prescriber_specialty":
         data.pop("institution", None)  # both halves are evaluated, so both must go
@@ -173,11 +195,11 @@ def ablated(node: Node, idx: int) -> Case:
     return Case(**data)
 
 
-def violated(node: Node, idx: int) -> Case | None:
+def violated(conds: list, idx: int) -> Case | None:
     data: dict = {}
-    for cond in predicates(node):
+    for cond in conds:
         (_violate if cond.negated else _satisfy)(cond, data)
-    target = predicates(node)[idx]
+    target = conds[idx]
     if target.negated:
         _satisfy(target, data)  # satisfying the clause is what violates its negation
         return Case(**data)
