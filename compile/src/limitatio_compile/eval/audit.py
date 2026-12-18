@@ -12,7 +12,8 @@ import argparse
 import json
 import pathlib
 
-from . import dedupe, graded, llm, named_therapy, negate, split_partners
+from ..compiler import llm
+from ..compiler.guards import CHAIN
 
 GOLD = pathlib.Path("eval/gold.json")
 
@@ -21,24 +22,23 @@ def _dump(conds) -> list[dict]:
     return [json.loads(c.model_dump_json()) for c in conds]
 
 
+#: The last stage `stages` records, which is what the predictions file holds.
+FINAL = f"after_{CHAIN[-1].__name__}"
+
+
 def stages(conds: list) -> dict:
     """Each guard applied in the pipeline's own order, recorded as it goes.
 
-    The chain is the one `_flat` and `_entry` run, so the last entry is what
-    the predictions file holds, minus the structure parser's grouping.
+    Driven off `guards.CHAIN` rather than written out again, because this is
+    the file whose whole job is to say which stage lost a condition: a replay
+    in a different order than the run would attribute the loss to the wrong
+    guard, which is the one error it exists to rule out.
     """
     out, seen = {}, list(conds)
     out["parsed"] = _dump(seen)
-    seen = split_partners(seen)
-    out["after_split_partners"] = _dump(seen)
-    seen = negate(seen)
-    out["after_negate"] = _dump(seen)
-    seen = graded(seen)
-    out["after_graded"] = _dump(seen)
-    seen = dedupe(seen)
-    out["after_dedupe"] = _dump(seen)
-    seen = named_therapy(seen)
-    out["after_named_therapy"] = _dump(seen)
+    for fn in CHAIN:
+        seen = fn(seen)
+        out[f"after_{fn.__name__}"] = _dump(seen)
     return out
 
 
@@ -60,7 +60,7 @@ def build(preds: pathlib.Path, raw: pathlib.Path, gold: pathlib.Path) -> dict:
             if a["pass"] == "diagnosis":
                 conds = llm._conditions(a["answer"], model=llm.DxExtracted)
             else:
-                conds = llm._conditions(a["answer"], a["unit"].split())
+                conds = llm._conditions(a["answer"])
             parsed_all += conds
             records.append({
                 "pass": a["pass"],
@@ -112,7 +112,7 @@ def main() -> None:
 
     calls = sum(len(b["calls"]) for b in doc["blocks"])
     parsed = sum(len(b["postprocessing"]["parsed"]) for b in doc["blocks"])
-    kept = sum(len(b["postprocessing"]["after_dedupe"]) for b in doc["blocks"])
+    kept = sum(len(b["postprocessing"][FINAL]) for b in doc["blocks"])
     print(f"{len(doc['blocks'])} blocks, {calls} calls -> {out}")
     print(f"  model wrote {parsed} conditions that validated, {kept} survived the guards")
 

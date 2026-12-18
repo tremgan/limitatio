@@ -66,25 +66,9 @@ def test_every_class_entry_is_marked_unreviewed_until_a_human_says_otherwise():
         assert r["prefixes"], r["phrase"]
 
 
-def test_union_lets_the_precise_compiler_anchor():
-    """The rules win every kind they can speak about; the model only fills the
-    kinds they never emit. Not a per-condition merge: deciding which side to
-    believe when both fire needs evidence nobody has yet."""
-    from limitatio_compile.compiler.union import union
-
-    anchor = [{"kind": "age", "span": "Erwachsenen", "min_years": 18}]
-    filler = [
-        {"kind": "age", "span": "Erwachsenen", "min_years": 21},  # dropped: anchor speaks
-        {"kind": "diagnosis", "span": "aHUS", "any_of": ["aHUS"]},  # kept: anchor silent
-    ]
-    out = union(anchor, filler)
-    assert [c["kind"] for c in out] == ["age", "diagnosis"]
-    assert out[0]["min_years"] == 18, "the anchor's value survives"
-
-
 def test_paired_bootstrap_sees_a_difference_two_intervals_would_hide():
     """Per-block variance appears in both arms and cancels inside a draw."""
-    from limitatio_compile.compiler.score import paired
+    from limitatio_compile.eval.score import paired
 
     gold = [{"kind": "age", "span": "Erwachsenen", "min_years": 18}]
     worse = [([], gold) for _ in range(40)]

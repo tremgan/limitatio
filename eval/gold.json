@@ -309,6 +309,12 @@
         "min_years": 18,
         "max_years": null,
         "negated": false
+      },
+      {
+        "kind": "monotherapy",
+        "span": "Als Monotherapie",
+        "negated": false,
+        "confidence": "high"
       }
     ],
     "segments": [
@@ -571,10 +577,6 @@
         "text": "- Seit der letzten Chemo-/Bestrahlungstherapie mindestens 6 Monate lang behandlungsfrei, bei Patienten mit vorheriger Chemo-/Bestrahlungstherapie für LS-SCLC (SCLC in begrenztem Stadium)."
       },
       {
-        "route": "condition",
-        "text": "Der Indikationscode dieser Limitierung ist an den Krankenversicherer zu übermitteln."
-      },
-      {
         "route": "obligation",
         "text": "Die Patienten sollten bis zur Progression der Erkrankung behandelt werden. Klinisch stabile Patienten mit initialem Befund einer Progression können bis zur Bestätigung der Progression der Erkrankung oder bis zum Auftreten einer nicht behandelbaren Toxizität weiter behandelt werden."
       },
@@ -585,6 +587,10 @@
       {
         "route": "payment",
         "text": "Die Accord Healthcare AG erstattet dem Krankenversicherer, bei dem die versicherte Person zum Zeitpunkt des Bezugs versichert war, auf dessen erste Aufforderung hin für jede für die Indikation ES-SCLC bezogene Packung HETRONIFLY einen festgelegten Anteil des Fabrikabgabepreises zurück. Die Accord Healthcare AG gibt dem Krankenversicherer die jeweilige Höhe der Rückerstattungen bekannt. Die Mehrwertsteuer kann nicht zusätzlich zurückgefordert werden. Die Aufforderung zur Rückerstattung soll ab dem Zeitpunkt der Verabreichung erfolgen."
+      },
+      {
+        "route": "condition",
+        "text": "Der Indikationscode dieser Limitierung ist an den Krankenversicherer zu übermitteln."
       }
     ]
   },
@@ -629,12 +635,12 @@
         "text": "Die Patienten dürfen maximal bis zur Progression der Erkrankung behandelt werden."
       },
       {
-        "route": "obligation",
-        "text": "Kontaktadresse: Pfizer-Rueckverguetung@pfizer.com"
-      },
-      {
         "route": "payment",
         "text": "Die Pfizer AG vergütet dem Krankenversicherer, bei dem die versicherte Person zum Zeitpunkt des Bezugs versichert war, auf dessen Aufforderung hin auf jede bezogene Packung Ibrance einen festgelegten Anteil des Fabrikabgabepreises zurück. Sie gibt dem Krankenversicherer die Höhe der Rückvergütung bekannt. Die Mehrwertsteuer kann nicht zusätzlich zu diesem Anteil des Fabrikabgabepreises zurückgefordert werden. Die Aufforderung zur Rückvergütung soll ab dem Zeitpunkt der Verabreichung erfolgen."
+      },
+      {
+        "route": "obligation",
+        "text": "Kontaktadresse: Pfizer-Rueckverguetung@pfizer.com"
       }
     ]
   },
@@ -760,6 +766,10 @@
         "text": "Austausch Referenzpräparat/Biosimilar"
       },
       {
+        "route": "cost_approval",
+        "text": "Die Behandlung mit INFLECTRA bedarf der Kostengutsprache durch den Krankenversicherer nach vorgängiger Konsultation des Vertrauensarztes. Für die Behandlung mit INFLECTRA ist keine neue Kostengutsprache nötig, wenn in derselben Indikation bereits eine Kostengutsprache für das Referenzpräparat oder ein anderes Biosimilar besteht."
+      },
+      {
         "route": "condition",
         "text": "Aktive Rheumatoide Arthritis"
       },
@@ -800,20 +810,16 @@
         "text": "Schwere Plaque-Psoriasis"
       },
       {
+        "route": "obligation",
+        "text": "Behandlung erwachsener Patienten mit schwerer Plaque-Psoriasis, bei denen 1.) eine Phototherapie oder eine der folgenden konventionellen systemischen Therapien (Ciclosporin, Methotrexat, Acitretin) keinen therapeutischen Erfolg gezeigt haben, und 2.) eine TNF- alpha blockierende Substanz (z.B. Etanercept) keinen therapeutischen Erfolg gezeigt hat. Falls nach 14 Wochen kein therapeutischer Erfolg eingetreten ist, ist die Behandlung abzubrechen. Die maximale Behandlungsdauer beträgt 1 Jahr."
+      },
+      {
         "route": "condition",
         "text": "Psoriasis Arthritis"
       },
       {
         "route": "condition",
         "text": "Behandlung erwachsener Patienten mit aktiver Psoriasis-Arthritis 1.) nur in Kombination mit Methotrexat, bei Versagen von mindestens zwei krankheitsmodifizierenden DMARD inklusive Methotrexat und 2.) nach Versagen der Kombinationen Methotrexat/Etanercept oder Methotrexat/Adalimumab."
-      },
-      {
-        "route": "cost_approval",
-        "text": "Die Behandlung mit INFLECTRA bedarf der Kostengutsprache durch den Krankenversicherer nach vorgängiger Konsultation des Vertrauensarztes. Für die Behandlung mit INFLECTRA ist keine neue Kostengutsprache nötig, wenn in derselben Indikation bereits eine Kostengutsprache für das Referenzpräparat oder ein anderes Biosimilar besteht."
-      },
-      {
-        "route": "obligation",
-        "text": "Behandlung erwachsener Patienten mit schwerer Plaque-Psoriasis, bei denen 1.) eine Phototherapie oder eine der folgenden konventionellen systemischen Therapien (Ciclosporin, Methotrexat, Acitretin) keinen therapeutischen Erfolg gezeigt haben, und 2.) eine TNF- alpha blockierende Substanz (z.B. Etanercept) keinen therapeutischen Erfolg gezeigt hat. Falls nach 14 Wochen kein therapeutischer Erfolg eingetreten ist, ist die Behandlung abzubrechen. Die maximale Behandlungsdauer beträgt 1 Jahr."
       }
     ],
     "schema_gap": "block bundles six alternative indications; all_of over them is wrong"
@@ -875,6 +881,12 @@
         "min_years": null,
         "max_years": 18,
         "negated": false
+      },
+      {
+        "kind": "monotherapy",
+        "span": "Als Monotherapie",
+        "negated": false,
+        "confidence": "high"
       }
     ],
     "segments": [
@@ -947,7 +959,8 @@
           "Checkpoint-Inhibitoren"
         ],
         "outcome": "either",
-        "negated": true
+        "negated": true,
+        "within_months": 12.0
       }
     ],
     "segments": [
@@ -1030,7 +1043,14 @@
           "systemische Krebstherapie"
         ],
         "outcome": "either",
-        "negated": true
+        "negated": true,
+        "within_months": 12.0
+      },
+      {
+        "kind": "monotherapy",
+        "span": "als Monotherapie",
+        "negated": false,
+        "confidence": "high"
       }
     ],
     "segments": [
@@ -1105,6 +1125,10 @@
         "text": "LENALIDOMID BMS in Kombination mit Ixazomib und Dexamethason"
       },
       {
+        "route": "cost_approval",
+        "text": "Nach Kostengutsprache durch den Krankenversicherer nach vorgängiger Konsultation des Vertrauensarztes."
+      },
+      {
         "route": "condition",
         "text": "LENALIDOMID BMS wird in Kombination mit Ixazomib und Dexamethason vergütet zur Behandlung von erwachsenen Patienten mit rezidivierendem und/oder refraktärem Multiplem Myelom, die"
       },
@@ -1127,10 +1151,6 @@
       {
         "route": "condition",
         "text": "Der Indikationscode dieser Limitierung ist an den Krankenversicherer zu übermitteln."
-      },
-      {
-        "route": "cost_approval",
-        "text": "Nach Kostengutsprache durch den Krankenversicherer nach vorgängiger Konsultation des Vertrauensarztes."
       }
     ],
     "schema_gap": "the two line-of-therapy clauses are alternatives (any_of), flattened to all_of"
@@ -1180,6 +1200,10 @@
         "text": "LENALIDOMID DEVATIS in Kombination mit Ixazomib und Dexamethason"
       },
       {
+        "route": "cost_approval",
+        "text": "Nach Kostengutsprache durch den Krankenversicherer nach vorgängiger Konsultation des Vertrauensarztes."
+      },
+      {
         "route": "condition",
         "text": "LENALIDOMID DEVATIS wird in Kombination mit Ixazomib und Dexamethason vergütet zur Behandlung von erwachsenen Patienten mit rezidivierendem und/oder refraktärem Multiplem Myelom, die"
       },
@@ -1202,10 +1226,6 @@
       {
         "route": "condition",
         "text": "Der Indikationscode dieser Limitierung ist an den Krankenversicherer zu übermitteln."
-      },
-      {
-        "route": "cost_approval",
-        "text": "Nach Kostengutsprache durch den Krankenversicherer nach vorgängiger Konsultation des Vertrauensarztes."
       }
     ],
     "schema_gap": "same any_of flattening as 21"
@@ -1706,16 +1726,16 @@
         "text": "Nur für die Behandlung von adipösen Patienten mit Diabetes Typ II, die gleichzeitig mit einem/mehreren oralen Antidiabetikum/Antidiabetika behandelt werden. Die Behandlung muss nach 6 Monaten abgebrochen werden, wenn der Gewichtsverlust nicht mindestens 5 kg des Körpergewichts zu Beginn der Medikation und/oder die Reduktion des HbA1c-Wertes nicht mindestens 0,5% beträgt. Bei Erreichen des Ziels wird die Therapie bis auf maximal 2 Jahre verlängert."
       },
       {
+        "route": "cost_approval",
+        "text": "Vorgängige Kostengutsprache durch den Vertrauensarzt des Krankenversicherers."
+      },
+      {
         "route": "condition",
         "text": "Mindestens BMI 35"
       },
       {
         "route": "condition",
         "text": "Nur für die Behandlung von adipösen Patienten. Die Behandlung muss nach 6 Monaten abgebrochen werden, wenn der Gewichtsverlust nicht mindestens 10% des Körpergewichts zu Beginn der Medikation beträgt. Bei Erreichen des Ziels wird die Therapie bis auf maximal 2 Jahre verlängert."
-      },
-      {
-        "route": "cost_approval",
-        "text": "Vorgängige Kostengutsprache durch den Vertrauensarzt des Krankenversicherers."
       },
       {
         "route": "cost_approval",
@@ -1806,16 +1826,16 @@
         "text": "Für die Behandlung mit PEMETREXED VIATRIS ist keine neue Kostengutsprache nötig, wenn in derselben Indikation bereits eine Kostengutsprache für das Originalpräparat oder ein anderes Generikum besteht."
       },
       {
-        "route": "condition",
-        "text": "Behandlung von Patienten mit malignem Pleuramesotheliom in Kombination mit Cisplatin."
-      },
-      {
         "route": "cost_approval",
         "text": "Die Behandlung bedarf der Kostengutsprache durch den Krankenversicherer nach vorgängiger Konsultation des Vertrauensarztes. In Kombination mit Cisplatin für die First-line-Chemotherapie von Patienten mit lokal fortgeschrittenem oder metastasiertem nicht-kleinzelligem Lungenkarzinom ausser bei überwiegender plattenepithelialer Histologie."
       },
       {
         "route": "cost_approval",
         "text": "Die Behandlung bedarf der Kostengutsprache durch den Krankenversicherer nach vorgängiger Konsultation des Vertrauensarztes. Monotherapie bei Patienten mit lokal fortgeschrittenem oder metastasiertem nicht-kleinzelligem Lungenkarzinom nach vorangegangener Chemotherapie ausser bei überwiegender plattenepithelialer Histologie."
+      },
+      {
+        "route": "condition",
+        "text": "Behandlung von Patienten mit malignem Pleuramesotheliom in Kombination mit Cisplatin."
       }
     ]
   },
@@ -1896,12 +1916,12 @@
         "text": "Kombination POMALIDOMID SPIRIG HC, Elotuzumab und Dexamethason"
       },
       {
-        "route": "condition",
-        "text": "POMALIDOMID SPIRIG HC wird in Kombination mit Elotuzumab und Dexamethason zur Behandlung des multiplen Myeloms bei erwachsenen Patienten vergütet, die zuvor mindestens zwei Therapien inklusive Lenalidomid und einen Proteasom-Inhibitor erhalten haben und die Progredienz zur letzten Therapie gezeigt haben."
-      },
-      {
         "route": "cost_approval",
         "text": "Nach Kostengutsprache durch den Krankenversicherer nach vorgängiger Konsultation des Vertrauensarztes."
+      },
+      {
+        "route": "condition",
+        "text": "POMALIDOMID SPIRIG HC wird in Kombination mit Elotuzumab und Dexamethason zur Behandlung des multiplen Myeloms bei erwachsenen Patienten vergütet, die zuvor mindestens zwei Therapien inklusive Lenalidomid und einen Proteasom-Inhibitor erhalten haben und die Progredienz zur letzten Therapie gezeigt haben."
       },
       {
         "route": "transmit",
@@ -2202,6 +2222,14 @@
         "text": "Behandlung von Erwachsenen, Kindern und Jugendlichen mit atypischem Hämolytisch-Urämischen Syndrom (aHUS)"
       },
       {
+        "route": "cost_approval",
+        "text": "Vor Therapiebeginn ist eine Kostengutsprache durch den Krankenversicherer nach Rücksprache mit dem Vertrauensarzt erforderlich. Die Kostengutsprache ist erstmalig nach 6 Monaten und danach jährlich zu erneuern."
+      },
+      {
+        "route": "obligation",
+        "text": "Folgende Befunde charakterisieren das aHUS und müssen im Kostengutsprachegesuch dokumentiert werden:"
+      },
+      {
         "route": "condition",
         "text": "Klassische Trias aus mikroangiopathischer hämolytischer Anämie, Thrombozytopenie und Nierenversagen, charakterisiert durch alle folgenden Faktoren:"
       },
@@ -2274,28 +2302,16 @@
         "text": "VI. Status nach Nierentransplantation in Folge eines nachgewiesenen aHUS"
       },
       {
-        "route": "condition",
-        "text": "Dr. med. Fadi Haidar (Genf), Prof. Dr. med. Paloma Parvex (Pädiaterin) / Prof. Dr. med. Fadi Fakhouri (Lausanne), Dr. med. Sibylle Tschumi (Pädiaterin) / Prof. Dr. med. Uyen Huyn Do (Bern), PD Dr. med. Andreas Kistler (Frauenfeld), Dr. med. Isabelle Binet (St. Gallen), Dr. med. Urs Odermatt (Luzern), PD Dr. med. Patricia Hirt-Minkowski (Basel), Dr. med. Florian Buchkremer (Aarau), PD Dr. med. Harald Seeger (Zürich), Dr. med. Reto Venzin (Chur), PD Dr. med. Dr. sc. nat. Pietro Cippà (Lugano)."
-      },
-      {
-        "route": "condition",
-        "text": "Die Indikationsstellung zur Behandlung und die Kontrollen der Patienten im Rahmen der Führung des Registers und der Kostengutsprache darf nur in Universitätszentren oder in den Kantonsspitälern Aarau, Chur, Lugano, Luzern, St. Gallen und Frauenfeld erfolgen. Zwischen diesen Kontrollen kann die Behandlung mit Soliris auch in einem Spital vor Ort erfolgen."
-      },
-      {
-        "route": "cost_approval",
-        "text": "Vor Therapiebeginn ist eine Kostengutsprache durch den Krankenversicherer nach Rücksprache mit dem Vertrauensarzt erforderlich. Die Kostengutsprache ist erstmalig nach 6 Monaten und danach jährlich zu erneuern."
-      },
-      {
-        "route": "obligation",
-        "text": "Folgende Befunde charakterisieren das aHUS und müssen im Kostengutsprachegesuch dokumentiert werden:"
-      },
-      {
         "route": "obligation",
         "text": "Im Falle einer Wiedererwägung der Kostenübernahme nach einer ablehnenden Empfehlung durch den Vertrauensarzt bzw. der Vertrauensärztin zieht dieser bzw. diese einen Experten bzw. eine Expertin des Nationalen Expertenbeirates bei. Handelt es sich beim Antrag um eine Kostengutsprache für ein Kind, muss ein Pädiater beigezogen werden."
       },
       {
         "route": "obligation",
         "text": "Der Expertenbeirat besteht aus den folgenden Mitgliedern:"
+      },
+      {
+        "route": "condition",
+        "text": "Dr. med. Fadi Haidar (Genf), Prof. Dr. med. Paloma Parvex (Pädiaterin) / Prof. Dr. med. Fadi Fakhouri (Lausanne), Dr. med. Sibylle Tschumi (Pädiaterin) / Prof. Dr. med. Uyen Huyn Do (Bern), PD Dr. med. Andreas Kistler (Frauenfeld), Dr. med. Isabelle Binet (St. Gallen), Dr. med. Urs Odermatt (Luzern), PD Dr. med. Patricia Hirt-Minkowski (Basel), Dr. med. Florian Buchkremer (Aarau), PD Dr. med. Harald Seeger (Zürich), Dr. med. Reto Venzin (Chur), PD Dr. med. Dr. sc. nat. Pietro Cippà (Lugano)."
       },
       {
         "route": "obligation",
@@ -2340,6 +2356,10 @@
       {
         "route": "obligation",
         "text": "Alle mit Eculizumab behandelten Patienten müssen in einem Register geführt werden."
+      },
+      {
+        "route": "condition",
+        "text": "Die Indikationsstellung zur Behandlung und die Kontrollen der Patienten im Rahmen der Führung des Registers und der Kostengutsprache darf nur in Universitätszentren oder in den Kantonsspitälern Aarau, Chur, Lugano, Luzern, St. Gallen und Frauenfeld erfolgen. Zwischen diesen Kontrollen kann die Behandlung mit Soliris auch in einem Spital vor Ort erfolgen."
       },
       {
         "route": "obligation",
@@ -2433,6 +2453,12 @@
           "inflammatorisches Mammakarzinom"
         ],
         "negated": true
+      },
+      {
+        "kind": "monotherapy",
+        "span": "zur Monotherapie",
+        "negated": false,
+        "confidence": "high"
       }
     ],
     "segments": [
@@ -2461,16 +2487,16 @@
         "text": "- Es hat keine vorangehende Behandlung mit PARP-Inhibitoren stattgefunden."
       },
       {
-        "route": "condition",
-        "text": "Der Indikationscode dieser Limitierung ist an den Krankenversicherer zu übermitteln."
-      },
-      {
         "route": "obligation",
         "text": "Die Patienten sollten bis zur Progression der Erkrankung behandelt werden. Eine Behandlung über 24 Monate hinaus setzt das Vorhandensein von messbarem Resttumor voraus."
       },
       {
         "route": "payment",
         "text": "Die Pfizer AG erstattet dem Krankenversicherer, bei dem die versicherte Person zum Zeitpunkt des Bezugs versichert war, auf dessen erste Aufforderung hin für jede bezogene Packung Talzenna einen festgelegten Anteil des Fabrikabgabepreises zurück. Dieser Anteil erhöht sich ab dem 25. Behandlungsmonat. Die Pfizer AG gibt dem Krankenversicherer bei der ersten Aufforderung die Höhe der Rückerstattungen ab dem 1. und ab dem 25. Behandlungsmonat bekannt. Die Mehrwertsteuer kann nicht zusätzlich zu diesem Anteil des Fabrikabgabepreises zurückgefordert werden. Die Aufforderung zur Rückerstattung soll ab dem Zeitpunkt der Verabreichung erfolgen."
+      },
+      {
+        "route": "condition",
+        "text": "Der Indikationscode dieser Limitierung ist an den Krankenversicherer zu übermitteln."
       }
     ]
   },
@@ -2509,6 +2535,12 @@
         ],
         "outcome": "failed",
         "negated": false
+      },
+      {
+        "kind": "monotherapy",
+        "span": "krankheitsmodifizierende Monotherapie",
+        "negated": false,
+        "confidence": "high"
       }
     ],
     "segments": [
@@ -2533,12 +2565,12 @@
         "text": "Als krankheitsmodifizierende Monotherapie von Patienten mit aktiver, schubförmig remittierend verlaufender MS mit einem negativen anti-JCV Antikörperstatus."
       },
       {
-        "route": "condition",
-        "text": "Behandlung durch einen Facharzt der Neurologie mit zeitlichem Zugang zu MRI."
-      },
-      {
         "route": "cost_approval",
         "text": "Die Behandlung bedarf der Kostengutsprache durch den Krankenversicherer nach vorgängiger Konsultation des Vertrauensarztes. Für die Behandlung mit TYRUKO ist keine neue Kostengutsprache nötig, wenn in derselben Indikation bereits eine Kostengutsprache für das Referenzpräparat oder ein anderes Biosimilar besteht."
+      },
+      {
+        "route": "condition",
+        "text": "Behandlung durch einen Facharzt der Neurologie mit zeitlichem Zugang zu MRI."
       }
     ]
   },
@@ -2676,6 +2708,14 @@
         "text": "Die Diagnosestellung der kardialen Transthyretin-Amyloidose, die Verschreibung und die Überwachung der Therapie mit VYNDAQEL kann nur durch ein spezialisiertes, interdisziplinär zusammengesetztes Ärzteteam in einer zertifizierten kardiologischen Weiterbildungsstätte der Kategorie A erfolgen."
       },
       {
+        "route": "obligation",
+        "text": "Bevor die Therapie eingeleitet werden kann, ist der Patient über die Vergütungskriterien (inkl. Therapieabbruchkriterien) schriftlich aufzuklären."
+      },
+      {
+        "route": "obligation",
+        "text": "In jedem Zeitraum müssen jeweils zum 01. Dezember alle ATTR-Kardimyopathie-Patienten erfasst werden, welche mit VYNDAQEL therapiert werden. Die Angaben sind dem BAG an office@eak-sl.admin.ch zu melden."
+      },
+      {
         "route": "condition",
         "text": "Vor Therapiebeginn muss eine Kostengutsprache des Krankenversicherers nach vorgängiger Konsultation des Vertrauensarztes eingeholt werden."
       },
@@ -2701,23 +2741,15 @@
       },
       {
         "route": "condition",
+        "text": "VYNDAQEL darf nicht mit anderen spezifischen Arzneimitteln zur Behandlung der Transthyretin-Amyloidose (z.B. TTR-Stabilisatoren, TTR-Gen Silencer) kombiniert werden. VYNDAQEL wird nicht vergütet, falls eine vorherige ATTR-CM Therapie mit einem TTR-Stabilisator aufgrund der Therapieabbruchkriterien gestoppt werden musste."
+      },
+      {
+        "route": "condition",
         "text": "Die Dosierung bei der Transthyretin-Amyloidose mit Kardiomyopathie (ATTR-CM) hat mit einer Dosis von 61 mg täglich zu erfolgen."
       },
       {
         "route": "condition",
         "text": "Die Dosierung VYNDAQEL 4x20mg täglich wird nicht von der OKP vergütet."
-      },
-      {
-        "route": "obligation",
-        "text": "Bevor die Therapie eingeleitet werden kann, ist der Patient über die Vergütungskriterien (inkl. Therapieabbruchkriterien) schriftlich aufzuklären."
-      },
-      {
-        "route": "obligation",
-        "text": "In jedem Zeitraum müssen jeweils zum 01. Dezember alle ATTR-Kardimyopathie-Patienten erfasst werden, welche mit VYNDAQEL therapiert werden. Die Angaben sind dem BAG an office@eak-sl.admin.ch zu melden."
-      },
-      {
-        "route": "obligation",
-        "text": "VYNDAQEL darf nicht mit anderen spezifischen Arzneimitteln zur Behandlung der Transthyretin-Amyloidose (z.B. TTR-Stabilisatoren, TTR-Gen Silencer) kombiniert werden. VYNDAQEL wird nicht vergütet, falls eine vorherige ATTR-CM Therapie mit einem TTR-Stabilisator aufgrund der Therapieabbruchkriterien gestoppt werden musste."
       },
       {
         "route": "obligation",
@@ -2764,12 +2796,12 @@
         "text": "- Implantierung von «mechanic assist devices» (LVAD, RVAD, BiVAD)"
       },
       {
-        "route": "obligation",
-        "text": "Kontaktadresse: Pfizer-Rueckverguetung@pfizer.com"
-      },
-      {
         "route": "payment",
         "text": "Die Zulassungsinhaberin Pfizer AG erstattet nach Aufforderung durch denjenigen Krankenversicherer, bei dem die versicherte Person zum Zeitpunkt des Bezugs versichert war, für jede bezogene Packung VYNDAQEL 30 Weichkaps. 61mg einen festgelegten Betrag des Fabrikabgabepreises zurück. Sie gibt dem Krankenversicherer den entsprechenden Betrag bekannt, der bezogen auf den Fabrikabgabepreis pro Packung VYNDAQEL 30 Weichkaps. 61 mg zurückerstattet wird. Die Mehrwertsteuer kann nicht zusätzlich zu diesem Anteil des Fabrikabgabepreises zurückgefordert werden. Die Aufforderung zur Rückerstattung soll ab dem Zeitpunkt der Verabreichung erfolgen."
+      },
+      {
+        "route": "obligation",
+        "text": "Kontaktadresse: Pfizer-Rueckverguetung@pfizer.com"
       }
     ]
   },
@@ -2879,7 +2911,7 @@
         "text": "Zervixkarzinom"
       },
       {
-        "route": "obligation",
+        "route": "condition",
         "text": "Zirabev ist in Kombination mit Chemotherapie für die Behandlung von Patienten mit persistierendem, rezidivierendem oder metastasiertem Zervixkarzinom indiziert. Nach ca. 7 Zyklen in Kombination mit Chemotherapie wird Zirabev bei entsprechender ärztlicher Verordnung bis zur Progression der Krankheit vergütet."
       },
       {

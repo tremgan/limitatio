@@ -73,9 +73,9 @@ def blocks(snapshot):
 
 @pytest.fixture(scope="session")
 def compiled(blocks):
-    from limitatio_compile import build
+    from limitatio_compile import main
 
-    lims, stats = build.compile_all(blocks)
+    lims, stats = main.compile_all(blocks)
     return lims, stats
 
 
@@ -111,6 +111,7 @@ def served(compiled, vocabulary):
 
     import psycopg
     from limitatio import store
+    from limitatio_compile.compiler import rules
 
     # The store reads LIMITATIO_DB_URL, not the test variable, so without this
     # the fixture loaded the sample into the disposable database and every
@@ -130,8 +131,21 @@ def served(compiled, vocabulary):
         conn.commit()
         load_module().load(lims, "2026-12", conn)
 
+    # And name the run the fixture just loaded. `serving.toml` ships inside the
+    # package and names the compiler of record -- the 70B over the annotated
+    # blocks -- while this fixture compiles the sample with the rules, so the
+    # shipped list matches nothing here and every query returns empty. That is
+    # not a test artefact: it is the failure `test_serving` describes, where a
+    # name that does not match the loaded run serves nothing and only a reload
+    # fixes it. `LIMITATIO_COMPILER` is the override the store already has for
+    # exactly this, and `runs()` is cached, so it has to be cleared.
+    os.environ["LIMITATIO_COMPILER"] = rules.NAME
+    store.runs.cache_clear()
+
     store._POOL = None
     yield store
+    os.environ.pop("LIMITATIO_COMPILER", None)
+    store.runs.cache_clear()
     if store._POOL is not None:
         store._POOL.close()
         store._POOL = None

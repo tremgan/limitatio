@@ -5,10 +5,10 @@ because those exact conditions were compared against `eval/gold.json`. Asking
 the model again produces different output, and the published numbers would then
 describe something nobody is serving.
 
-So the predictions file is the input. Blocks it names get the scored answer and
-every other block falls back to the rules. `build.compile_all` verifies the
-spans of both, so a prediction on disk earns the same scrutiny as a fresh
-compile.
+So the predictions file is the input. Blocks it names get the scored answer
+and every other block gets no predicate at all, which is what `api.py` already
+reads as `unknown`. `main.compile_all` verifies the spans either way, so a
+prediction on disk earns the same scrutiny as a fresh compile.
 """
 
 import json
@@ -17,9 +17,10 @@ import pathlib
 from limitatio_core.schema import AllOf, Limitatio, Node
 from pydantic import TypeAdapter, ValidationError
 
-from .. import segment, spans
+from .. import spans
 from ..artifact import text_hash
-from . import baseline
+from ..route import DE
+from ..segment import MARKUP
 
 _NODE = TypeAdapter(Node)
 
@@ -61,15 +62,21 @@ def _entry(h: str) -> AllOf | None:
 
 
 def compile_block(block: dict) -> Limitatio:
-    """The replayed run owns `entry` and the rules own the rest of the shell.
+    """The replayed run owns `entry`, `route.record` owns the rest.
 
     A predicted span that is not in the source fails `spans.verify`, and
-    `build.compile_all` then drops the block whole. Dropping it would serve
-    nothing for that drug, so the rules answer instead and the block keeps its
-    rule-based conditions. Measured over the gold set, this is 11 texts.
+    `main.compile_all` then drops the block whole. Dropping it serves nothing
+    for that drug at all, so the block is kept with no predicate instead and
+    answers `unknown`. Measured over the gold set, this is 11 texts, which used
+    to keep a regex compiler's conditions and now keep none.
     """
-    lim = baseline.compile_block(block)
-    h = text_hash(segment.plain(block.get("description") or ""))
+    # The run is the provenance whether or not it produced a predicate. Left
+    # blank, `load.py` reads it as "the rules" -- what blank means for an
+    # artifact predating that field -- files the record under a run name
+    # `serving.toml` does not list, and the drug disappears from the site. That
+    # was 19 of 72 records on the first gold build.
+    lim = DE.record(block).model_copy(update={"compiler": NAME})
+    h = text_hash(MARKUP.plain(block.get("description") or ""))
     if h not in _PRED:
         return lim
     entry = _entry(h)
@@ -79,4 +86,4 @@ def compile_block(block: dict) -> Limitatio:
     if bad:
         FELL_BACK.append(lim.trademark)
         return lim
-    return lim.model_copy(update={"entry": entry, "compiler": NAME})
+    return lim.model_copy(update={"entry": entry})

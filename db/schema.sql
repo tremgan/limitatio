@@ -11,8 +11,13 @@
 -- unrepresentable rather than forbidden.
 CREATE TYPE pred_kind AS ENUM (
   'diagnosis', 'age', 'severity', 'prior_therapy', 'combination_partner',
-  'prescriber_specialty', 'risk_profile', 'dose_ceiling', 'lab_value',
-  'all_of', 'any_of');
+  'monotherapy', 'prescriber_specialty', 'risk_profile', 'dose_ceiling',
+  'lab_value', 'all_of', 'any_of');
+-- A kind added here needs `ALTER TYPE pred_kind ADD VALUE` against any database
+-- that already exists, outside a transaction, or `load.py` aborts on the first
+-- predicate carrying it -- the enum is what the `predicate` projection is keyed
+-- on. `monotherapy` was added on 2026-12-18 and the live database was recreated
+-- rather than altered, which is why no migration file accompanies it.
 
 
 -- Which monthly publication a record came from. The federal list is reissued

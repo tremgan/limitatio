@@ -12,14 +12,15 @@ import argparse
 import pathlib
 from collections import Counter
 
-from .. import build, pull
+from .. import pull
+from ..main import compile_all
 
 # The curated sample, so the gate runs in CI without calling the federal API.
 SAMPLE = pathlib.Path("tests/fixtures/sl-sample.json.gz")
 
 
 def run(snapshot: pathlib.Path) -> int:
-    lims, stats = build.compile_all(pull.blocks(pull.load(snapshot)))
+    lims, stats = compile_all(pull.blocks(pull.load(snapshot)))
     withent = [x for x in lims if x.entry and x.entry.of]
     kinds = Counter(c.kind for x in withent for c in x.entry.of)
 
@@ -40,7 +41,7 @@ def run(snapshot: pathlib.Path) -> int:
         ("transmit codes found", sum(bool(x.transmit_code) for x in lims)),
     ]
     violations = stats["rejected"]
-    md = ["# Eval\n", "Compiler: `baseline` (rules only). Coverage is measured over condition-routed text.\n", "| metric | value |", "|---|---|"]
+    md = ["# Eval\n", "Compiler: `rules` (no model). Coverage is measured over the whole block.\n", "| metric | value |", "|---|---|"]
     md += [f"| {k} | {v} |" for k, v in rows]
     md += ["", "## Conditions extracted by kind", "", "| kind | n |", "|---|---|"]
     md += [f"| {k} | {v} |" for k, v in kinds.most_common()]

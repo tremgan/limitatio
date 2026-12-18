@@ -1,0 +1,27 @@
+{
+  "name": "ninlaro_one_prior_no_high_risk",
+  "trademark": "Ninlaro",
+  "indication_code": "20593.01",
+  "text_hash": "a8de6a5fa7a8bc25",
+  "expected": "violated",
+  "note": "The block covers 'mindestens eine vorangegangene Therapie ... UND Hochrisikomerkmale ... ODER ... mindestens zwei vorangegangene Therapien'. One prior line without high-risk features satisfies neither route. Expected to fail today: the compiled predicate flattens the disjunction to min_count 1 and drops the risk requirement, so it answers satisfied. This case exists to keep that visible.",
+  "case": {
+    "age_years": 64,
+    "diagnosis": [
+      "multiples Myelom"
+    ],
+    "combination_partners": [
+      "Lenalidomid",
+      "Dexamethason"
+    ],
+    "risk_profile": "Standardrisiko",
+    "prior_therapies": [
+      {
+        "name": "Bortezomib",
+        "outcome": "failed"
+      }
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

@@ -1,0 +1,27 @@
+{
+  "name": "ninlaro_without_the_combination",
+  "trademark": "Ninlaro",
+  "indication_code": "20593.01",
+  "text_hash": "a8de6a5fa7a8bc25",
+  "expected": "violated",
+  "note": "'NINLARO wird in Kombination mit Lenalidomid und Dexamethason vergütet'. The request names no partner at all, which is a stated empty list and therefore a violation rather than a gap.",
+  "case": {
+    "age_years": 64,
+    "diagnosis": [
+      "multiples Myelom"
+    ],
+    "combination_partners": [],
+    "prior_therapies": [
+      {
+        "name": "Bortezomib",
+        "outcome": "failed"
+      },
+      {
+        "name": "Daratumumab",
+        "outcome": "failed"
+      }
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

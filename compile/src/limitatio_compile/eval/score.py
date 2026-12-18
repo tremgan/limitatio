@@ -272,10 +272,17 @@ def cases(by_hash: dict[str, list[dict]], d: pathlib.Path = CASES) -> dict:
     refuses, which no span check can see. That count is the one to watch.
     """
     n = ok = false_pass = 0
+    unscored = []
     for f in sorted(d.glob("*.json")):
         c = json.loads(f.read_text())
         pred = by_hash.get(c.get("text_hash") or "")
         if pred is None:
+            # The run never compiled this block, so the case cannot be scored.
+            # Counted and named rather than skipped: silence here reads exactly
+            # like agreement, and `cabometyx_post_io` sat unscored behind a
+            # reported "20 cases" for as long as the count was taken from the
+            # cases that happened to resolve.
+            unscored.append(f.stem)
             continue
         conds = [NODE.validate_python(x) for x in pred]
         node = AllOf(of=conds) if conds else None
@@ -291,7 +298,8 @@ def cases(by_hash: dict[str, list[dict]], d: pathlib.Path = CASES) -> dict:
         n += 1
         ok += v == c["expected"]
         false_pass += v == "satisfied" and c["expected"] != "satisfied"
-    return {"n": n, "agree": ok, "agreement": ok / n if n else 0.0, "false_pass": false_pass}
+    return {"n": n, "agree": ok, "agreement": ok / n if n else 0.0, "false_pass": false_pass,
+            "unscored": len(unscored), "unscored_cases": unscored}
 
 
 def log(meta: dict, det: dict, exa: dict, case: dict, preds: pathlib.Path) -> str | None:
@@ -372,7 +380,9 @@ def main() -> None:
             print(f"   {k:22} {tp:3} {npred:5} {ngold:5}   {p:6.1%} {r:6.1%}")
         print()
     print(f"== CASES  {cas['agree']}/{cas['n']} agree with the prose "
-          f"({cas['agreement']:.0%}), {cas['false_pass']} silent approvals")
+          f"({cas['agreement']:.0%}), {cas['false_pass']} silent approvals"
+          + (f", {cas['unscored']} unscored: {', '.join(cas['unscored_cases'])}"
+             if cas["unscored"] else ""))
 
     if not a.no_mlflow:
         rid = log(blob["meta"], det, exa, cas, a.preds)
