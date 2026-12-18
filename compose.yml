@@ -49,5 +49,5 @@ services:
         # time, so the browser reaches the API directly and this is the
         # browser's address for it, not the compose network's.
         VITE_API_BASE: http://localhost:8000
-    ports: ["8080:8080"]
+    ports: ["8080:8000"]
     depends_on: [api]

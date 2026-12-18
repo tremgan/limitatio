@@ -21,11 +21,17 @@ COPY --from=web /app/dist /usr/share/nginx/html
 # `/demo` is the same document as `/`: the client reads `location.pathname` and
 # picks the form or the worked examples. FastAPI answered both routes with the
 # same bytes; nginx has to be told, or `/demo` is a 404 on reload.
+# Port 8000, not nginx's conventional 8080: the container app's ingress
+# `targetPort` is 8000 and that setting lives in Azure rather than in this
+# repository, so the reviewable half is the one that moves. Revision 0000008
+# sat in `Activating` forever because nothing answered on 8000, and Azure kept
+# serving the previous revision -- a deploy that changed nothing and said so
+# only in the verify step.
 RUN printf 'server {\n\
-  listen 8080;\n\
+  listen 8000;\n\
   root /usr/share/nginx/html;\n\
   location /assets/ { expires 1y; add_header Cache-Control "public, immutable"; }\n\
   location / { try_files $uri /index.html; }\n\
 }\n' > /etc/nginx/conf.d/default.conf
 
-EXPOSE 8080
+EXPOSE 8000
