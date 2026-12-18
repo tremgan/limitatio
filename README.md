@@ -63,84 +63,74 @@ regulator and one you cannot.
 
 ## Results
 
-Scored against 50 blocks and 144 conditions in `eval/gold.json`, **written by a
-model and not yet reviewed by a person.** A review pass puts the labels
-themselves about 124 conditions short, with exclusions the least well covered,
-so recall currently measures the labels as much as the compiler.
+Scored against 50 blocks and 149 conditions in `eval/gold.json`, **written by a
+model and not yet reviewed by a person.** An earlier review pass puts the labels
+themselves about a hundred conditions short, with exclusions the least well
+covered, so recall measures the labels as much as the compiler.
 
-Fifty blocks is a budget, not a sample design. Every run goes to a hosted
-endpoint at roughly $0.28 for a full pass, and the comparisons below are paired
-re-runs of the same blocks across a dozen configurations, so the corpus of 2,255
-is affordable to *compile* once and not to *evaluate* repeatedly. That is also
-why the intervals are as wide as they are: the honest reading of a 4-point
-difference on 50 blocks is that it is noise, which is what the paired bootstrap
-is there to decide.
+Fifty blocks is a budget rather than a sample design. A full pass over them costs
+about $0.28 at the hosted endpoint, so the corpus of 2,255 is affordable to
+*compile* once and unaffordable to *evaluate* repeatedly. That is also why the
+intervals are wide: a four-point difference on 50 blocks is noise, which is what
+the paired bootstrap exists to decide.
 
 `det` counts a condition when the kind matches and the spans overlap — was the
-clause noticed. `exact` adds `fields_agree`: the decoded values and the polarity
-too. `safe` is the share of blocks where *every* annotated condition was found,
-over the 47 blocks that carry one.
+clause noticed at all. `exact` adds `fields_agree`: the decoded values and the
+polarity too. `safe` is the share of the 47 condition-bearing blocks where
+*every* annotated condition was found. `silent` counts cases reported
+`satisfied` that the prose refuses, over 25 hand-written cases.
 
 ```
-                          det F1              exact F1          safe  silent
-rules                    40.6 [30.6, 49.5]   40.6 [30.6, 49.5]    0%    4
-Apertus-8B  per clause    45.2 [38.1, 52.8]   31.8 [24.5, 39.3]   30%    0
-Apertus-70B + diagnosis   66.3 [59.6, 73.5]   55.0 [46.7, 63.9]   57%    1
-  unioned with the rules  68.1 [60.4, 76.1]   59.5 [50.1, 69.4]   53%    1
+                      detection            exact                safe   silent
+                      precision  recall    precision  recall
+rules (regex)           88.4      25.5       88.4      25.5      0%      6
+Apertus 8B              40.9      45.0       34.8      38.3     28%      3
+Apertus 70B             57.1      70.5       47.8      59.1     45%      2
 ```
 
-Every row is `limitatio-score` over an artifact that validates against the
-current schema, re-run on 16 December 2026. **A schema tightening invalidates
-every predictions file written before it**, which is not a formality: 26 of 33
-runs in `eval/` no longer load, because `dose_ceiling.mg` gained `gt=0` and
-`PriorTherapy.any_of` a `min_length`, and the figures this table carried before
-(70.5 and 67.1 det F1, three silent approvals) came from files among them. They
-were about two points generous and overstated the silent approvals by two. Score
-the whole table after a tightening rather than carrying a number across one.
+Precision and recall rather than one F1 per column, because the two are not
+worth the same here and an average hides the one that matters. The rules row is
+the clearest case: 88.4 precision reads well until the recall beside it says the
+compiler read a quarter of what is there, and `safe` says it caught every
+condition in none of the 47 blocks.
 
-**Every model row predates 17 December 2026 and is being re-run.** On that date
-the compiler stopped being fed clause units: the German cue router and the
-structure parser were removed from the model path, because a cue list cannot
-read the French and Italian texts the same law is published in, and because it
-was filing 756 condition sentences across 426 of 1,600 texts under `obligation`
-where the model never saw them. The model now gets the whole block. The rows
-below were measured on the pipeline that preceded that, and the `unioned with
-the rules` row was produced by a `union` compiler that no longer exists, so
-nothing here should be read as describing what the repository compiles today.
+All three were scored on 18 December 2026 against the same gold set, through
+`limitatio-score`. **A schema change invalidates every predictions file written
+before it**, which is not a formality: two field tightenings stopped 26 of 33
+runs in `eval/` from loading, and the figures this table carried before them
+could not be reproduced. Nothing measured before 18 December appears here, since
+the gold set, the prompt, the extraction unit and the schema all moved that day.
 
-`silent` counts cases reported `satisfied` that the prose refuses, over 20
-hand-written cases. The 8B row and the rules row predate the merged
-`prior_therapy` and are re-scored, not re-run.
+One case cannot be scored and is named in the output rather than skipped:
+`cabometyx_post_io` points at a block outside the gold set, so no run compiles
+it. A skipped case reads exactly like an agreeing one.
 
-Intervals are a cluster bootstrap over blocks. Two compilers are compared with a
-paired bootstrap on the difference rather than by eyeballing two overlapping
-intervals (`limitatio-score X --against Y`).
+**The 70B beats the 8B on every figure, with every interval excluding zero.**
+Paired over the same blocks, `limitatio-score X --against Y`:
 
-Three findings the paired comparisons support:
+```
+  detection  precision +16.2 [+9.3, +23.3]   recall +25.5 [+15.4, +35.5]   f1 +20.3 [+13.0, +27.5]
+  exact      precision +13.1 [+5.7, +20.3]   recall +20.8 [+12.1, +29.3]   f1 +16.4 [+9.3, +23.2]
+```
 
-**Taking an obligation off a call beats adding an instruction.** Asking for the
-disease in its own call, and removing `Diagnosis` from the per-clause grammar
-entirely, moved detection F1 +12.6 [+4.7, +21.6] and recall +11.4 [+1.3, +22.4].
-Every interval excludes zero.
+That reverses what this project recorded twice. Measured at clause level the
+same comparison moved precision +7.9 [+2.2, +13.8] and recall −0.2
+[−12.6, +11.6], and the conclusion drawn was that model size bought precision
+and no recall at all. Over whole blocks it buys 25 points of recall. The
+plausible mechanism is the unit: a clause is short enough that an 8B loses
+little, and a nine-thousand-character block is not.
 
-**Model size bought precision, not recall.** 70B against 8B on the same blocks
-and prompt: precision +7.9 [+2.2, +13.8], recall −0.2 [−12.6, +11.6].
+The same change retires an earlier control rather than confirming it. Whole
+blocks against clauses cost 19.4 recall points when it was measured, on the 8B,
+with the cue router in place. Four things differ now — the model, the unit, the
+prompt and the gold set — so that number is no longer a claim about anything
+testable, and the only defensible statement is that the configuration in the
+table is the best measured so far.
 
-**Unit size is what recall rests on — and the shipped compiler now contradicts
-this.** Measured as controls on the 8B: the whole block instead of clauses cost
-19.4 recall points and decayed with length; routing without splitting cost 16.0.
-The removal of the router and the splitter therefore has to be paid for or
-disproved, and the re-run is what decides which. If recall did fall, the repair
-is not the cue list: `Segmenter.segments` already splits on the author's own
-`<br>`, `</p>` and `<li>`, which is markup rather than German and identical in
-all three official languages, so small units are available without a word list
-in any of them.
-
-The rules and the model err in opposite directions — the rules high precision
-and low recall, the model the reverse — which is why unioning them led on both
-F1 columns. That compiler was removed with the rest of the rules-as-a-baseline
-machinery: a union is only worth shipping if the rules are worth running beside
-the model, and a regex can only find what somebody already named.
+**Taking an obligation off a call still beats adding an instruction.** Asking
+for the disease in its own call, with `Diagnosis` removed from the extraction
+grammar, moved detection f1 +12.6 [+4.7, +21.6] and recall +11.4 [+1.3, +22.4]
+when it was introduced. It remains the only prompt-side change here that paid.
 
 ### What would make it useful
 
@@ -150,38 +140,35 @@ An **extra** condition becomes another `unknown`, which surfaces as one more
 fact the request has to document. So recall is the safety metric and precision
 the patience metric, and they get different bars.
 
-The unit that matters is the block, not the condition: a predicate is safe only
-if every condition in its block was caught. At 3.06 annotated conditions per
-condition-bearing block, per-condition recall compounds.
+The unit that matters is the block: a predicate is safe only if every condition
+in its block was caught. At 3.17 annotated conditions per condition-bearing
+block, per-condition recall compounds.
 
 | blocks fully caught | per-condition recall needed |
 |---|---|
-| 50% | 79.8% |
-| 80% | 93.0% |
-| 90% | 96.6% |
+| 50% | 80.4% |
+| 80% | 93.2% |
+| 90% | 96.7% |
 | 99% | 99.7% |
 
-Over the 47 blocks that carry a condition, which is the same denominator `safe`
-uses. Dividing 144 by all 50 gives 2.88 and a bar about a point lower at every
-row, but three of those blocks have nothing to catch. The model assumes misses
-are independent, which they are not — at 77.8% recall it predicts 46% of blocks
-complete and the measured figure is 57% — so read it as the shape of the
-problem, not as a forecast.
+Over the 47 blocks that carry a condition, the same denominator `safe` uses.
+The model assumes misses are independent, which they are not — at 70.5% recall
+it predicts 33% of blocks complete and the measured figure is 45% — so read it
+as the shape of the problem rather than as a forecast.
 
 | | recall | precision | what it can say |
 |---|---|---|---|
-| **Drafting aid** (the goal) | **≥ 90%** | **≥ 70%** | Surfaces the clauses and the missing facts; never asserts coverage. ~72% of blocks complete, so a reviewer verifies a list instead of re-reading the prose. |
-| **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and where a drafting aid would become a medical device. |
-| **Today** (highest recall) | 77.8% [69.6, 85.6] | 57.7% [50.6, 66.3] | 57% of blocks complete, and 1 of 20 cases approved where the prose refuses. Against unreviewed annotations. |
+| **Drafting aid** (the goal) | **≥ 90%** | **≥ 70%** | Surfaces the clauses and the missing facts, and never asserts coverage. About 72% of blocks complete, so a reviewer verifies a list instead of re-reading the prose. |
+| **Authority** (not the goal) | ≥ 99.7% | high | States coverage itself. Out of reach, and the point where a drafting aid would become a medical device. |
+| **Today** | 70.5% [61.9, 78.9] | 57.1% [49.2, 65.1] | 45% of blocks complete, and 2 of 25 cases approved where the prose refuses. Against unreviewed annotations. |
 
-Today is `Apertus-70B + diagnosis`, which led on recall and on blocks complete
-while the union led on both F1 columns — and by the argument above the first
-pair is what decides it. Both were measured before the 17 December input change
-described above, so this row says what the approach reached, not what the
-current tree compiles. Recall is about 12 points short and precision about 12,
-so they are no longer far apart, and recall is still the one to buy: a missed
-condition is the error that costs coverage and an extra one costs a line of
-paperwork. The single silent approval is the thing to fix before either.
+Today is the 70B over whole blocks, with the disease asked for separately, which
+is also what the deployed artifact is compiled by. Recall is about 20 points
+short of the bar and precision about 13. Recall is the one to buy: a missed
+condition is the error that costs coverage, and an extra one costs a line of
+paperwork. The two silent approvals come before either, and one of them is a
+disjunction the schema flattens into a conjunction — `core/schema.md` records
+which gaps are being closed and which are declined.
 
 ## Design
 
@@ -377,7 +364,7 @@ Snapshots and artifacts are found through `LIMITATIO_DATA`, defaulting to
 
 ```bash
 LIMITATIO_RUN=dx uv run limitatio-predict --compiler llm   # 70B, diagnosis per block
-uv run limitatio-score eval/preds-dx.json --against eval/preds-baseline.json
+uv run limitatio-score eval/preds-dx-s2.json --against eval/preds-api8b-s2.json
 uv run limitatio-audit eval/preds-dx.json                  # input, answer, each guard stage
 ```
 
