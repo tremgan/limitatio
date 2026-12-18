@@ -41,3 +41,20 @@ def test_objects_stops_at_the_closing_bracket():
 def test_junk_is_not_mistaken_for_an_answer():
     assert llm._conditions("") == []
     assert llm._conditions("not json at all") == []
+
+
+def test_the_audit_replays_both_passes_through_this_parser():
+    """`audit` re-parses a stored answer to say which stage lost a condition, so
+    it calls `_conditions` positionally. When the pointing argument was removed
+    the second positional became `model`, which made every clause-pass replay
+    crash on a list -- ruff cannot see it and nothing else exercises the CLI."""
+    from limitatio_compile.eval import audit
+
+    calls = [{"pass": "clause", "unit": "Bei Erwachsenen.", "answer": json.dumps(WHOLE)},
+             {"pass": "diagnosis", "unit": "Herpes zoster.",
+              "answer": json.dumps({"conditions": [WHOLE["conditions"][0]]})}]
+    for a in calls:
+        model = llm.DxExtracted if a["pass"] == "diagnosis" else None
+        conds = llm._conditions(a["answer"], model=model) if model else llm._conditions(a["answer"])
+        assert conds, a["pass"]
+        assert audit.FINAL in audit.stages(conds)

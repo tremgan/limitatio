@@ -1,0 +1,28 @@
+{
+  "name": "darzalex_not_previously_untreated",
+  "trademark": "Darzalex",
+  "indication_code": "20589.03",
+  "text_hash": "b4b1e368d4c5e01c",
+  "expected": "violated",
+  "note": "'für die Behandlung von bisher unbehandelten Patienten' -- the letter records a previous line, so the clause is contradicted rather than unanswered. The demo's Patient C.",
+  "case": {
+    "age_years": 73,
+    "diagnosis": [
+      "multiples Myelom"
+    ],
+    "line_of_therapy": 2,
+    "prior_therapies": [
+      {
+        "name": "Lenalidomid",
+        "outcome": "failed"
+      }
+    ],
+    "combination_partners": [
+      "Bortezomib",
+      "Melphalan",
+      "Prednison"
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

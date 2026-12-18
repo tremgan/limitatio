@@ -87,6 +87,16 @@ class Age(Predicate):
         if (self.min_years is not None and self.max_years is not None
                 and self.min_years > self.max_years):
             raise ValueError("age bounds cross, so no patient can satisfy them")
+        # An age with neither bound is true of every patient who states an age,
+        # so as a block's only condition it is an unconditional approval. The
+        # texts do say "jedes Alter", and a model emits it: eight predictions
+        # files in eval/ each carry one, about one per fifty-block run. The
+        # span check cannot see it, because the span is real prose and only the
+        # fields are empty. Same guard as `PriorTherapy` and
+        # `PrescriberSpecialty`: a predicate that restricts nothing is refused
+        # rather than compiled, and refusing it is counted.
+        if self.min_years is None and self.max_years is None:
+            raise ValueError("an age condition bounds the age from below, above, or both")
         return self
 
     def check(self, case: "Case") -> Verdict:
@@ -163,6 +173,21 @@ class PriorTherapy(Predicate):
     min_count: int | None = Field(default=None, ge=0)
     max_count: int | None = Field(default=None, ge=0)
     outcome: Outcome = "either"
+    #: A look-back window in months: the claim is about therapy inside it and
+    #: says nothing about anything earlier.
+    #
+    # Without this a washout compiles as a lifetime exclusion, which is not a
+    # gap but a wrong answer in the direction that costs coverage. Keytruda
+    # forbids a checkpoint inhibitor *within* a window and Oyavas measures its
+    # window from the end of the prior therapy; both came out as "never had
+    # it", refusing patients the prose covers. Round 1 recorded fourteen
+    # temporal entries over ten blocks and this is the one that answers wrongly
+    # rather than abstaining.
+    #
+    # A window the request cannot date abstains rather than guessing, so the
+    # worst this does to an unanswerable case is turn a wrong refusal into a
+    # request for the date.
+    within_months: float | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _carries_a_claim(self) -> "PriorTherapy":
@@ -236,6 +261,18 @@ class PriorTherapy(Predicate):
         named = [p for p in case.prior_therapies
                  if match.contains([p.name], self.any_of)
                  or match.by_code([p.name], self.any_of)]
+        if self.within_months is not None:
+            inside = [p for p in named if p.ended_months_ago is not None
+                      and p.ended_months_ago <= self.within_months]
+            if not inside:
+                # A therapy whose date is missing could fall either side, so the
+                # clause asks for the date. One that is certainly older than the
+                # window does not satisfy a claim about the window, and saying
+                # so is what keeps a washout from reading as "never".
+                if any(p.ended_months_ago is None for p in named):
+                    return None
+                return False
+            named = inside
         if not named:
             return False
         # "either" means two different things on the two sides: the clause
@@ -257,6 +294,16 @@ class PriorTherapy(Predicate):
         """
         if (self.min_count is not None or self.max_count is not None) and self._count(case) is False:
             return True
+        if self.within_months is not None and case.prior_therapies is not None:
+            # Every matching therapy dated and older than the window: the
+            # request has positively said there was none inside it, which is the
+            # fact a negated washout needs in order to answer at all.
+            named = [p for p in case.prior_therapies
+                     if match.contains([p.name], self.any_of)
+                     or match.by_code([p.name], self.any_of)]
+            if named and all(p.ended_months_ago is not None
+                             and p.ended_months_ago > self.within_months for p in named):
+                return True
         return case.prior_therapies == []
 
 
@@ -273,6 +320,42 @@ class CombinationPartner(Predicate):
 
     def absence_is_certain(self, case: "Case") -> bool:
         return case.combination_partners == []
+
+
+class Monotherapy(Predicate):
+    """The drug alone: no combination partner at all.
+
+    `CombinationPartner` names one partner and either requires or forbids it,
+    so "als Monotherapie" and "kein weiteres systemisches Arzneimittel" had no
+    expression -- and the direction of that failure is the harmful one. A
+    clause nobody can write is a clause nobody can violate, so a patient on a
+    forbidden combination had nothing to fail and the block read as satisfied.
+    Six entries in round 1 over six blocks, seventeen in the round before it.
+
+    No fields: the claim is about the whole of `combination_partners` rather
+    than about any member of it, which is also why a negated
+    `CombinationPartner` cannot stand in -- that forbids one named drug and
+    this forbids every drug, including the ones the text never thought of.
+
+    `negated` keeps its meaning here and the texts use it: "nur in Kombination"
+    is a requirement to be combined with something unnamed.
+    """
+
+    kind: Literal["monotherapy"] = "monotherapy"
+
+    def check(self, case: "Case") -> Verdict:
+        if case.combination_partners is None:
+            return None
+        return case.combination_partners == []
+
+    def absence_is_certain(self, case: "Case") -> bool:
+        """A stated empty list is a fact, not a lexical miss.
+
+        `check` has already abstained when the request is silent, so by the
+        time this is consulted the request named its partners and a `False`
+        means they are there.
+        """
+        return case.combination_partners is not None
 
 
 class PrescriberSpecialty(Predicate):
@@ -481,6 +564,7 @@ AnyPredicate = (
     | Severity
     | PriorTherapy
     | CombinationPartner
+    | Monotherapy
     | PrescriberSpecialty
     | RiskProfile
     | DoseCeiling
@@ -501,6 +585,35 @@ def predicates(node) -> list:
     if node.kind in ("all_of", "any_of"):
         return [x for c in node.of for x in predicates(c)]
     return [node]
+
+
+def branches(node) -> list[list]:
+    """Every set of predicates that must hold *together*, one list per branch.
+
+    `predicates` flattens the tree, which is right for "what was asked of this
+    text" and wrong for every question about consistency. Two age bands in one
+    conjunction cannot both hold; the same two bands in two branches of a
+    disjunction are a drug covered for children and for adults. Anything
+    reasoning about satisfiability has to ask which of the two it is looking at,
+    and until a disjunction could be produced at all, nothing had to.
+
+    A conjunction multiplies its children's branches and a disjunction unions
+    them, which is a DNF expansion. `predicates` is still the right walk for
+    spans, coverage and the trace.
+    """
+    if node.kind == "all_of":
+        out: list[list] = [[]]
+        for child in node.of:
+            out = [a + b for a in out for b in branches(child)]
+        return out
+    if node.kind == "any_of":
+        return [b for child in node.of for b in branches(child)]
+    return [[node]]
+
+
+#: ponytail: the expansion above is exponential in nested disjunctions. The
+#: corpus's disjunctions are one level and at most a handful of routes per
+#: block, so this is a few branches in practice; cap it if a block ever nests.
 
 
 class Obligation(BaseModel):
@@ -547,6 +660,11 @@ class PriorTherapyRecord(BaseModel):
 
     name: NonEmptyStr
     outcome: Outcome = "either"
+    #: Months since this therapy ended. None where the request does not say,
+    #: which is a gap rather than a denial -- a windowed clause then reports
+    #: the date as a missing fact instead of guessing which side of the line
+    #: the therapy falls on.
+    ended_months_ago: float | None = Field(default=None, ge=0)
 
 
 class Case(BaseModel):

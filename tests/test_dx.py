@@ -44,9 +44,11 @@ def test_the_diagnosis_pass_asks_for_nothing_else():
     assert r["dx_kinds"] == ["Diagnosis"], r["dx_kinds"]
 
 
-def test_the_default_run_is_unchanged():
-    """The flag is off by default, so `clause` must still carry the disease."""
-    r = resolved("clause")
+def test_the_default_run_carries_the_disease():
+    """The flag is off by default, so the default run must still carry the
+    disease. It is what every bare `limitatio-predict` and every test that
+    imports `llm` resolves to, so narrowing it is never a quiet change."""
+    r = resolved("plain")
     assert r["dx_block"] is False
     assert [k for k in r["clause_kinds"] if "Diagnosis" in k]
     assert r["prompt_names_diagnosis"]

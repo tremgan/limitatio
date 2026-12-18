@@ -13,12 +13,12 @@ from limitatio_core.evaluate import contradictions
 from limitatio_core.paths import artifact_path
 from limitatio_core.schema import Limitatio
 
-from . import artifact, pull, segment, spans
-from . import compiler as compiler_guards
-from .compiler import baseline, llm, replay
+from . import artifact, pull, spans
+from .compiler import guards, llm, replay, rules
+from .segment import MARKUP
 
 
-def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[list[Limitatio], dict]:
+def compile_all(blocks: list[dict], compiler=rules.compile_block) -> tuple[list[Limitatio], dict]:
     """Compile every block, rejecting any predicate with an unverifiable span.
 
     One record per (trademark, indication code, text), which is the grain
@@ -35,13 +35,14 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
     """
     kept: list[Limitatio] = []
     rejected: list[dict] = []
+    refuses: list[dict] = []
     seen: set[tuple[str, str | None, str]] = set()
     by_text: dict[str, Limitatio | None] = {}
     cov: list[float] = []
 
     for b in blocks:
         code = b.get("indication_code") or None
-        text = segment.plain(b.get("description") or "")
+        text = MARKUP.plain(b.get("description") or "")
         if not text:
             continue
         key = (b.get("trademark") or "", code, text)
@@ -63,6 +64,31 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
                 rejected.append(
                     {"trademark": lim.trademark, "code": lim.indication_code, "spans": bad}
                 )
+            elif lim.entry and (why := contradictions(lim.entry)):
+                # A predicate no patient can satisfy is a confident wrong answer
+                # in the refusing direction, and it looks exactly like a strict
+                # block from the outside. Serving `unknown` instead is the same
+                # rule the scorer and `api.py` already apply to an empty
+                # predicate: a compiler that cannot be satisfied knows nothing.
+                #
+                # Reached by the real corpus, not hypothetically. Qarziba says
+                # "in Kombination mit Isotretinoin oder als Monotherapie" and
+                # the model reads both correctly; the flat `AllOf` then demands
+                # a patient who is simultaneously combined and alone. Until a
+                # route pass can emit the `AnyOf` the prose states, the honest
+                # answer is that this block has no compiled predicate.
+                # The compiler keeps its name. Blanking it would be read by
+                # `load.py` as "the rules", which is what blank means for an
+                # artifact written before that field existed, and the record
+                # would then load under a run `serving.toml` does not name and
+                # vanish from the site altogether -- 30 of 72 records here. The
+                # run did compile this block; `with_condition` is what says the
+                # predicate did not survive.
+                by_text[text] = lim.model_copy(update={"entry": None})
+                refuses.append(
+                    {"trademark": lim.trademark, "indication_code": lim.indication_code,
+                     "why": why}
+                )
             else:
                 by_text[text] = lim
                 if lim.entry and lim.entry.of:
@@ -78,13 +104,12 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
 
     by_compiler: dict[str, int] = {}
     for x in kept:
-        by_compiler[x.compiler or "baseline"] = by_compiler.get(x.compiler or "baseline", 0) + 1
+        by_compiler[x.compiler or "none"] = by_compiler.get(x.compiler or "none", 0) + 1
     withent = [x for x in kept if x.entry and x.entry.of]
-    unsat = [
-        {"trademark": x.trademark, "indication_code": x.indication_code, "why": why}
-        for x in withent
-        if (why := contradictions(x.entry))
-    ]
+    # Must be empty: an unsatisfiable predicate loses its entry above. Kept as a
+    # cross-check rather than deleted, because the drop and the report are in
+    # different places and a future compiler could reach one without the other.
+    still_unsat = [x.trademark for x in withent if contradictions(x.entry)]
     cov = cov or [0.0]
     stats = {
         "blocks_in": len(blocks),
@@ -96,12 +121,16 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
         # rejected. A tightened value space used to leave no trace here at all,
         # so it read as free: the span rejection was the only visible cost of a
         # compile dropping something.
-        "guard_drops": compiler_guards.drops(),
+        "guard_drops": guards.drops(),
         # Predicates no patient can satisfy. A block that refuses every request
         # looks exactly like a strict one, so this was invisible until someone
         # queried the artifact by hand.
-        "unsatisfiable": len(unsat),
-        "unsatisfiable_detail": unsat[:20],
+        # Counted even though the entry is dropped: the rate is a quality
+        # signal about the compiler and suppressing it would hide exactly the
+        # defect that made the drop necessary.
+        "unsatisfiable": len(refuses),
+        "unsatisfiable_detail": refuses[:20],
+        "served_unsatisfiable": len(still_unsat),
         "with_condition": len(withent),
         # A mixed artifact is the normal case now: a measured model run over the
         # blocks it was scored on, the rules everywhere else. Reporting the
@@ -122,23 +151,26 @@ def compile_all(blocks: list[dict], compiler=baseline.compile_block) -> tuple[li
 
 
 def condition_text(html: str) -> str:
-    """The text coverage is measured against: condition-routed segments only.
+    """The text coverage is measured against: the whole block.
 
-    Measuring against the whole block counts the price-model and
-    cross-reference prose that no condition should ever claim, which
-    understated the rules roughly fourfold.
+    It used to be the condition-routed segments, because the only compiler was
+    routed and counting the price-model and cross-reference prose it never read
+    understated it roughly fourfold. Nothing is routed now, so a filtered
+    denominator would be measuring the compiler against a text chosen by a cue
+    list. Coverage is therefore lower than the figure recorded before
+    2026-12-17 and not comparable with it.
     """
-    return " ".join(segment.split_routed(html).get("condition", []))
+    return MARKUP.plain(html)
 
 
-COMPILERS = {"baseline": baseline, "llm": llm, "replay": replay}
+COMPILERS = {"rules": rules, "llm": llm, "replay": replay}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--snapshot", type=pathlib.Path, default=None)
     ap.add_argument("--out", type=pathlib.Path, default=None)
-    ap.add_argument("--compiler", choices=tuple(COMPILERS), default="baseline")
+    ap.add_argument("--compiler", choices=tuple(COMPILERS), default="rules")
     ap.add_argument(
         "--gold",
         type=pathlib.Path,
@@ -182,7 +214,7 @@ def main() -> None:
         names = {t.lower() for t in (a.trademark or [])}
         blocks = [
             b for b in blocks
-            if text_hash(segment.plain(b.get("description") or "")) in want
+            if text_hash(MARKUP.plain(b.get("description") or "")) in want
             or (b.get("trademark") or "").lower() in names
         ]
         print(f"  filter: {len(want)} gold texts + {len(names)} named -> {len(blocks)} blocks")

@@ -16,7 +16,7 @@ def test_healthz_reports_what_is_being_served(served):
     d = client.get("/healthz").json()
     assert d["snapshot"] == "2026-12"
     assert d["trademarks"] > 10 and d["blocks"] > 50
-    assert d["compilers"]["baseline"] == d["blocks"]
+    assert d["compilers"]["rules"] == d["blocks"]
 
 
 def test_check_denies_the_walkthrough_case_on_both_blocks(served):

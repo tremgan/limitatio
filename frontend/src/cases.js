@@ -46,58 +46,60 @@ export const CASES = [
     },
   },
   {
-    id: "ninlaro",
+    id: "pemetrexed",
     name: "Patient B",
-    age: 71,
-    trademark: "Ninlaro",
-    indication_code: "20593.01",
-    headline: "Relapsed multiple myeloma, ixazomib with lenalidomide",
+    age: 61,
+    trademark: "Pemetrexed Accord liquid",
+    headline: "Non-squamous NSCLC after osimertinib, with amivantamab and carboplatin",
     patient: [
-      ["Presentation", "71-year-old woman with a multiple myeloma diagnosed four years "
-        + "ago, now in second relapse."],
-      ["Prior therapy", "Bortezomib-based induction followed by autologous transplant, "
-        + "then daratumumab maintenance. Both have failed."],
-      ["Current", "Rising free light chains and two new lytic lesions on skeletal survey, "
-        + "so treatment is being resumed."],
-      ["Plan", "Ixazomib with lenalidomide and dexamethasone."],
-      ["In the letter", "Age, the relapsed and refractory course, both prior lines and "
-        + "the combination partner are documented."],
+      ["Presentation", "61-year-old woman, never-smoker, with a non-squamous "
+        + "non-small-cell lung carcinoma carrying an EGFR exon 19 deletion."],
+      ["Prior therapy", "Osimertinib first line for nineteen months, stopped on "
+        + "radiological progression in the liver and a new pleural effusion."],
+      ["Performance", "ECOG 1. Creatinine clearance 78 ml/min, liver enzymes within "
+        + "twice the upper limit."],
+      ["Plan", "Pemetrexed with amivantamab and carboplatin, second line, starting "
+        + "next week."],
+      ["The answer", "Every clause this block states is answered by the letter: the "
+        + "histology, the adult age, both combination partners, and a single previous "
+        + "line that progressed. Nothing is outstanding, so the verdict is the only "
+        + "one a drafting aid should ever give without qualification."],
     ],
     case: {
-      age_years: 71,
-      diagnosis: ["rezidivierendes Multiples Myelom"],
-      prior_therapies: [{ name: "Bortezomib", outcome: "failed" },
-                        { name: "Daratumumab", outcome: "failed" }],
-      combination_partners: ["Lenalidomid"],
+      age_years: 61,
+      diagnosis: ["nicht-plattenepitheliales NSCLC"],
+      line_of_therapy: 2,
+      prior_therapies: [{ name: "Osimertinib", outcome: "failed" }],
+      combination_partners: ["Rybrevant", "Carboplatin"],
     },
   },
   {
-    id: "talzenna",
+    id: "darzalex",
     name: "Patient C",
-    age: 47,
-    trademark: "Talzenna",
-    indication_code: "20978.01",
-    headline: "BRCA-mutated breast cancer, with a prior PARP inhibitor",
+    age: 73,
+    trademark: "Darzalex",
+    indication_code: "20589.03",
+    headline: "Myeloma on VMP, but not previously untreated",
     patient: [
-      ["Presentation", "47-year-old woman with a locally advanced HER2-negative breast "
-        + "carcinoma carrying a deleterious germline BRCA mutation."],
-      ["Prior therapy", "A taxane, and then a PARP inhibitor at another centre. Both "
-        + "have failed."],
-      ["Current", "Referred for talazoparib monotherapy, prescribed by oncology."],
-      ["Plan", "Talazoparib, single agent."],
-      ["The problem", "Among the conditions this block requires cumulatively is \"Es hat "
-        + "keine vorangehende Behandlung mit PARP-Inhibitoren stattgefunden\", and the "
-        + "request records exactly that. The clause is contradicted, not merely absent, "
-        + "which is the one answer no amount of further paperwork changes."],
+      ["Presentation", "73-year-old man with an IgG-kappa multiple myeloma, not a "
+        + "candidate for autologous transplantation."],
+      ["Prior therapy", "Lenalidomide with dexamethasone for eleven months, stopped "
+        + "for progression on marrow biopsy."],
+      ["Plan", "Daratumumab added to bortezomib, melphalan and prednisone."],
+      ["The problem", "This block covers daratumumab with that triplet \"f\u00fcr die "
+        + "Behandlung von bisher unbehandelten Patienten\" -- previously untreated. "
+        + "The letter records a previous line, so the clause is contradicted rather "
+        + "than unanswered. That is the one verdict no amount of further paperwork "
+        + "changes, and the reason the block to read is this one and not the drug."],
     ],
     case: {
-      age_years: 47,
-      diagnosis: ["Mammakarzinom"],
-      prescriber_specialty: "Onkologie",
-      prior_therapies: [{ name: "PARP-Inhibitoren", outcome: "failed" },
-                        { name: "Taxan", outcome: "failed" }],
+      age_years: 73,
+      diagnosis: ["multiples Myelom"],
+      line_of_therapy: 2,
+      prior_therapies: [{ name: "Lenalidomid", outcome: "failed" }],
+      combination_partners: ["Bortezomib", "Melphalan", "Prednison"],
     },
-  },
+  }
 ];
 
 // What the structured request carries, in the reader's words rather than the

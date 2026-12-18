@@ -13,7 +13,7 @@ schema has to be what refuses it.
 """
 
 import pytest
-from limitatio_compile.compiler import negate
+from limitatio_compile.compiler.guards import negate
 from limitatio_core.schema import Age, PrescriberSpecialty, PriorTherapy
 from pydantic import ValidationError
 

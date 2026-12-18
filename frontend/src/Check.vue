@@ -72,7 +72,10 @@ function handedOver() {
   if (c.planned_dose_per_n != null) form.perN = c.planned_dose_per_n;
   if (c.institution) form.institution = c.institution;
   if (c.prior_therapies) form.prior = c.prior_therapies
-    .map(t => (t.outcome && t.outcome !== "either" ? `${t.name}:${t.outcome}` : t.name))
+    .map(t => [t.name,
+               t.outcome && t.outcome !== "either" ? t.outcome : null,
+               t.ended_months_ago != null ? t.ended_months_ago : null]
+      .filter(x => x !== null).join(":"))
     .join(", ");
   if (c.lab_values) form.labs = Object.entries(c.lab_values)
     .map(([k, v]) => `${k} ${v}${c.lab_units?.[k] ? ` ${c.lab_units[k]}` : ""}`).join(", ");
@@ -88,16 +91,24 @@ const list = s => (s.trim() ? s.split(",").map(x => x.trim()).filter(Boolean) : 
  *  An outcome that is not one of the four is refused rather than dropped.
  *  Dropping it defaults the record to "either", which is how a clause that
  *  requires `failed` comes back satisfied on a case that never claimed it. */
+// name, then optionally an outcome, then optionally how long ago it ended.
+// The third part exists because a block can bound how *recent* a therapy was --
+// "innerhalb der letzten 12 Monate" -- and without a date here that clause can
+// only ever answer unknown, which is a dead end rather than a missing fact.
 function priorTherapies(s) {
   return (list(s) || []).map(part => {
-    const at = part.indexOf(":");
-    if (at < 0) return { name: part };
-    const name = part.slice(0, at).trim();
-    const outcome = part.slice(at + 1).trim().toLowerCase();
+    const bits = part.split(":").map(x => x.trim());
+    const name = bits[0];
     if (!name) throw new Error(`"${part}" names no therapy.`);
-    if (!OUTCOMES.includes(outcome))
-      throw new Error(`"${outcome}" is not an outcome. Use one of: ${OUTCOMES.join(", ")}.`);
-    return { name, outcome };
+    const t = { name };
+    for (const bit of bits.slice(1).filter(Boolean)) {
+      if (/^\d+(\.\d+)?$/.test(bit)) t.ended_months_ago = Number(bit);
+      else if (OUTCOMES.includes(bit.toLowerCase())) t.outcome = bit.toLowerCase();
+      else throw new Error(
+        `"${bit}" is neither an outcome nor a number of months. `
+        + `Outcomes: ${OUTCOMES.join(", ")}.`);
+    }
+    return t;
   });
 }
 
@@ -266,7 +277,8 @@ function submit() {
           input-aria-label="Diagnosis" />
         <VaInput
           v-model="form.prior" label="Prior therapies"
-          placeholder="Nivolumab:failed, Taxan" input-aria-label="Prior therapies" />
+          placeholder="Nivolumab:failed:14, Taxan" input-aria-label="Prior therapies"
+          messages="name, then the outcome, then how many months ago it ended" />
         <VaInput
           v-model="form.partners" label="Combination partners"
           placeholder="Nivolumab, or - for none" input-aria-label="Combination partners" />

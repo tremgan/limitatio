@@ -1,0 +1,30 @@
+{
+  "name": "ninlaro_two_prior_lines_ok",
+  "trademark": "Ninlaro",
+  "indication_code": "20593.01",
+  "text_hash": "a8de6a5fa7a8bc25",
+  "expected": "satisfied",
+  "note": "'die mindestens zwei vorangegangene Therapien erhalten haben' -- the second route, with the combination the block requires.",
+  "case": {
+    "age_years": 64,
+    "diagnosis": [
+      "multiples Myelom"
+    ],
+    "combination_partners": [
+      "Lenalidomid",
+      "Dexamethason"
+    ],
+    "prior_therapies": [
+      {
+        "name": "Bortezomib",
+        "outcome": "failed"
+      },
+      {
+        "name": "Daratumumab",
+        "outcome": "failed"
+      }
+    ]
+  },
+  "annotator": "claude-opus-5 (silver, unreviewed)",
+  "reviewed": false
+}

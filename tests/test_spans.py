@@ -1,5 +1,5 @@
-from limitatio_compile import segment, spans
-from limitatio_compile.compiler import baseline
+from limitatio_compile import spans
+from limitatio_compile.segment import MARKUP
 from limitatio_core.schema import Age, AllOf
 
 
@@ -7,8 +7,8 @@ def test_raw_less_than_is_not_stripped_as_a_tag():
     """The source carries unescaped '<' in thresholds. A greedy tag regex eats
     real conditions; this is the regression that found it."""
     html = "Bei schwerem Mangel (<25 nmol/l bzw. <10 ng/ml) bei Erwachsenen.<br>Weiter."
-    assert "Erwachsenen" in segment.plain(html)
-    assert "<25 nmol/l" in segment.plain(html)
+    assert "Erwachsenen" in MARKUP.plain(html)
+    assert "<25 nmol/l" in MARKUP.plain(html)
 
 
 def test_verify_rejects_an_invented_span():
@@ -24,8 +24,14 @@ def test_verify_tolerates_wrapped_whitespace():
 
 
 def test_no_span_violations_across_the_sample(blocks):
+    """Over the regex rules, whose spans are matched substrings and so pass
+    by construction. It is the check on `verify` and on `MARKUP.plain` agreeing
+    about the text, not on the rules: a tag regex that ate a condition shows up
+    here as a span that is no longer in its own source."""
+    from limitatio_compile.compiler import rules
+
     for b in blocks:
-        lim = baseline.compile_block(b)
+        lim = rules.compile_block(b)
         if lim.entry:
             assert spans.verify(lim.entry, lim.text) == []
 

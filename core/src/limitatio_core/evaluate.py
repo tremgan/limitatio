@@ -13,7 +13,7 @@ next to the fields it reads; this walks the tree and keeps the trace.
 
 from typing import Any
 
-from limitatio_core.schema import Case, Node, Verdict, predicates
+from limitatio_core.schema import Case, Node, Verdict, branches, predicates
 
 Trace = list[tuple[Any, Verdict]]
 
@@ -92,20 +92,36 @@ _ONE_VALUE = {
 def contradictions(node: Node) -> list[str]:
     """Why no patient can satisfy this predicate, if that is the case.
 
-    Compiled predicates are conjunctions, and a disjunction in the prose that
-    came out as two clauses refuses everybody: Evenity and Tymlos each required
-    one prescriber to hold two federal titles at once, because "Facharzt für
-    Endokrinologie oder Rheumatologie" became two ANDed conditions against a
-    case field that holds one string. Nothing in the pipeline noticed -- a
-    predicate that refuses every request looks exactly like a strict one.
+    A disjunction in the prose that came out as two ANDed clauses refuses
+    everybody: Evenity and Tymlos each required one prescriber to hold two
+    federal titles at once, because "Facharzt für Endokrinologie oder
+    Rheumatologie" became two conditions against a case field that holds one
+    string. Nothing in the pipeline noticed -- a predicate that refuses every
+    request looks exactly like a strict one.
+
+    Asked per branch, and only a predicate whose *every* branch is impossible
+    refuses everybody. A drug covered for children and, separately, for adults
+    has two age bands that cannot both hold, and flattening the tree made that
+    read as the Evenity failure. So this walks `branches`, not `predicates`:
+    the whole point of the disjunction is that the branches are alternatives.
 
     Decidable per kind and deliberately partial: it proves a contradiction, it
     does not prove satisfiability. Cross-kind interactions and the concept
     vocabularies are out of its reach, so an empty list means "none of the
     shapes below", not "someone can qualify".
     """
+    per_branch = [_impossible(b) for b in branches(node)]
+    if not per_branch or not all(per_branch):
+        return []
+    if len(per_branch) == 1:
+        return per_branch[0]
+    return ["every branch refuses every patient: "
+            + "; ".join(f"[{i + 1}] {', '.join(w)}" for i, w in enumerate(per_branch))]
+
+
+def _impossible(leaves: list) -> list[str]:
+    """Why this one conjunction cannot be satisfied, if it cannot."""
     out = []
-    leaves = predicates(node)
 
     bounds = [
         ("age", "min_years", "max_years", "age bands"),
@@ -117,6 +133,14 @@ def contradictions(node: Node) -> list[str]:
         his = [getattr(c, hi_f) for c in cs if getattr(c, hi_f) is not None]
         if los and his and max(los) > min(his):
             out.append(f"{label} require at least {max(los)} and at most {min(his)}")
+
+    # "alone" and "together with X" in one conjunction refuses every patient,
+    # and it is a shape a compiler reaches easily: a block that offers
+    # monotherapy *or* a combination states both in the same prose, so
+    # flattening it lands both in one branch.
+    if (any(c.kind == "monotherapy" and not c.negated for c in leaves)
+            and any(c.kind == "combination_partner" and not c.negated for c in leaves)):
+        out.append("monotherapy and a required combination partner cannot both hold")
 
     for kind, (field, values) in _ONE_VALUE.items():
         cs = [c for c in leaves if c.kind == kind and not c.negated and values(c)]

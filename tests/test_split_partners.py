@@ -5,7 +5,7 @@ compilers put the whole phrase in the field, where it matches no drug a case
 can carry, and the annotator kept the first name and dropped the rest.
 """
 
-from limitatio_compile.compiler import split_partners
+from limitatio_compile.compiler.guards import split_partners
 from limitatio_core.schema import AnyOf, CombinationPartner
 
 
