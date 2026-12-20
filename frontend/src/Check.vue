@@ -211,56 +211,56 @@ function submit() {
     </p>
   </header>
 
-  <p v-if="health" class="preview panel">{{ previewLine(health) }}</p>
+    <!-- How much of the list is loaded is a fact about the corpus, so it reads
+         as one. Given the amber panel of the caveat below it, two warnings
+         opened the page and the one that matters lost its weight. -->
+    <p v-if="health" class="preview-line indent">{{ previewLine(health) }}</p>
 
   <VaAlert color="warning" outline role="note" class="mb banner caveat panel">
     <b>Synthetic cases only.</b> Do not enter data about a real patient. This is a public
     demonstration, not a clinical tool, and it is neither medical nor legal advice.
   </VaAlert>
 
-  <VaCard class="mb">
-    <VaCardTitle>
-      <h2 class="step">
-        <span class="sec-num">01</span>
-        <span>Build the case from a patient summary</span>
-      </h2>
-    </VaCardTitle>
-    <VaCardContent>
-      <details>
-        <summary>Prompt for an assistant</summary>
-        <p class="hint">
-          Paste this into any assistant, then your patient summary after it. It returns
-          JSON you can paste below.
-        </p>
-        <pre class="prompt">{{ ASSISTANT_PROMPT }}</pre>
-        <VaButton preset="secondary" size="small" @click="copyPrompt">
-          {{ copied ? "Copied" : "Copy prompt" }}
-        </VaButton>
-      </details>
+  <!-- Two ways of filling the form, offered without a card of their own: a
+       bordered panel holding two closed disclosures read as a step of the
+       process, and it is an alternative to one. -->
+  <div class="helpers indent">
+    <details>
+      <summary>Prompt for an assistant</summary>
+      <p class="hint">
+        Paste this into any assistant, then your patient summary after it. It returns
+        JSON you can paste below.
+      </p>
+      <pre class="prompt">{{ ASSISTANT_PROMPT }}</pre>
+      <VaButton preset="secondary" size="small" @click="copyPrompt">
+        {{ copied ? "Copied" : "Copy prompt" }}
+      </VaButton>
+    </details>
 
-      <details class="mt">
-        <summary>Paste JSON instead of filling the form</summary>
-        <p class="hint">
-          Anything here overrides the fields below, including values the form has no
-          input for.
-        </p>
-        <label>
-          <span class="sr-only">Case JSON, overriding the form below</span>
-          <VaTextarea
-            v-model="json" :min-rows="8" class="jsonbox" spellcheck="false"
-            placeholder='{"trademark": "Cabometyx", "case": {"age_years": 61}}' />
-        </label>
-      </details>
-    </VaCardContent>
-  </VaCard>
+    <details>
+      <summary>Paste JSON instead of filling the form</summary>
+      <p class="hint">
+        Anything here overrides the fields below, including values the form has no
+        input for.
+      </p>
+      <label>
+        <span class="sr-only">Case JSON, overriding the form below</span>
+        <VaTextarea
+          v-model="json" :min-rows="8" class="jsonbox" spellcheck="false"
+          placeholder='{"trademark": "Cabometyx", "case": {"age_years": 61}}' />
+      </label>
+    </details>
+  </div>
+
+  <!-- Both section headings sit above their content on the same rule. Inside
+       a card title, this one was a different kind of heading from the one
+       below it for no reason a reader could see. -->
+  <h2 class="step sec first">
+    <span class="sec-num">01</span>
+    <span>The case</span>
+  </h2>
 
   <VaCard class="mb">
-    <VaCardTitle>
-      <h2 class="step">
-        <span class="sec-num">02</span>
-        <span>The case</span>
-      </h2>
-    </VaCardTitle>
     <VaCardContent>
       <form class="grid" @submit.prevent="submit">
         <VaSelect
@@ -328,7 +328,7 @@ function submit() {
   </VaCard>
 
   <h2 class="step sec">
-    <span class="sec-num">03</span>
+    <span class="sec-num">02</span>
     <span>Assessment</span>
   </h2>
   <!-- Polite, not assertive: a coverage answer is a status, not an emergency.
@@ -355,10 +355,29 @@ function submit() {
    things a reader has to know before typing. The cards below are the wide
    element, which is what makes the width look chosen rather than available. */
 .caveat { max-width: var(--measure); }
+/* A fact about the corpus, set as a line of the standfirst it follows. Top and
+   bottom only: the left and right come from `.indent`, which puts this on the
+   same column as the rest of the page, and a margin shorthand here outranks it
+   and zeroed them. */
+.preview-line {
+  color: var(--ink-3); font-size: var(--t-sm); line-height: 1.55;
+  max-width: var(--measure);
+  margin-top: calc(-1 * var(--s3)); margin-bottom: var(--s5);
+}
+/* The two ways in, side by side when there is room. A closed disclosure is a
+   line of text, so stacking them wasted the width the form beside them uses. */
+.helpers {
+  display: grid; gap: var(--s3) var(--s5);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+  margin-bottom: var(--s5);
+}
+.helpers > details { min-width: 0; }
+.helpers :deep(.va-button) { margin-top: var(--s3); }
 .preview {
   border-left: 3px solid var(--va-warning);
   padding: var(--s3) var(--s4); margin: 0 0 var(--s5);
-  background: color-mix(in srgb, var(--va-warning) 8%, #fff);
+  background: color-mix(in srgb, var(--va-warning) 8%, var(--tint-bg));
   font-size: var(--t-sm); line-height: 1.55; color: var(--ink-2);
   max-width: var(--measure);
 }
@@ -367,6 +386,11 @@ function submit() {
 .grid {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s5) var(--s4);
+  /* Each field keeps its own height. Stretched, every box in a row grew to
+     match the tallest -- "Prior therapies" carries a line of help under it --
+     so one input per row rendered a third deeper than the rest and read as a
+     different kind of control. */
+  align-items: start;
 }
 .dose { grid-column: span 2; min-width: 0; }
 .dose-label {
@@ -428,5 +452,6 @@ function submit() {
   margin: var(--s5) calc(var(--s5) + 1px) var(--s4);
   padding-bottom: var(--s3); border-bottom: 1px solid var(--rule);
 }
+.sec.first { margin-top: 0; }
 .idle { margin-left: calc(var(--s5) + 1px); }
 </style>

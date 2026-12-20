@@ -200,9 +200,9 @@ const tip = c => [
   justify-self: end; text-align: right;
   font-size: var(--t-xs); letter-spacing: .07em; text-transform: uppercase;
   font-weight: 600; line-height: 1.5;
-  background: color-mix(in oklab, var(--kind) 14%, #fff);
-  color: color-mix(in oklab, var(--kind) 62%, #000);
-  border: 1px solid color-mix(in oklab, var(--kind) 32%, #fff);
+  background: color-mix(in oklab, var(--kind) var(--mark-tint), var(--tint-bg));
+  color: color-mix(in oklab, var(--kind) 62%, var(--tint-fg));
+  border: 1px solid color-mix(in oklab, var(--kind) 32%, var(--tint-bg));
   padding: 1px var(--s2); border-radius: 2px;
 }
 /* minmax(0, 1fr) above is what lets a German compound wrap instead of

@@ -4,8 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Limitatio</title>
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<!-- No webfont for the text: Helvetica is on the machine already, so the page
+     carries one less blocking request and never flashes a fallback. -->
+<!-- Before the stylesheet paints, so a reader who asked for dark is not shown a
+     white page first. The one place the stored preference is read: the app
+     reads the attribute back rather than the storage, so there is a single
+     answer to which theme this load is in. -->
+<script>
+  var t = null;
+  try { t = localStorage.getItem("theme"); } catch (e) { /* private window */ }
+  // Only the two names a preset exists for. Anything else and the CSS would
+  // fall through to light while Vuestic was pointed at a preset it has not
+  // got -- the one way the attribute and the preset can start out disagreeing.
+  if (t !== "dark" && t !== "light") t = null;
+  document.documentElement.dataset.theme =
+    t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
 </head>
 <body><div id="app"></div><script type="module" src="/src/main.js"></script></body>
 </html>
