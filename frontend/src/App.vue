@@ -3,7 +3,7 @@ import { ref, onMounted, provide } from "vue";
 import { useColors } from "vuestic-ui";
 import Check from "./Check.vue";
 import Demo from "./Demo.vue";
-import { artifactLine, API } from "./api.js";
+import { API } from "./api.js";
 
 // Two pages, no router. nginx answers / and /demo with the same document and
 // the client picks from `location.pathname`, so plain links and a full load
@@ -38,20 +38,16 @@ onMounted(async () => {
       <VaNavbar color="backgroundPrimary" class="mast">
         <template #left>
           <VaNavbarItem class="title">limitatio</VaNavbarItem>
-          <VaNavbarItem class="subtitle">
-            {{ onDemo ? "demo" : "Swiss coverage checker" }}
-          </VaNavbarItem>
+          <!-- What limitatio is, on both pages. Which page you are on is
+               already said by the heading and by the link opposite, and this
+               said it a third time by going quiet to "demo". -->
+          <VaNavbarItem class="subtitle">Swiss drug coverage checker</VaNavbarItem>
         </template>
         <template #right>
           <VaNavbarItem>
             <a class="navlink" :href="onDemo ? '/' : '/demo'">
               {{ onDemo ? "Check your own case" : "See the demo" }}
             </a>
-          </VaNavbarItem>
-          <VaNavbarItem>
-            <span class="art">
-              {{ health ? artifactLine(health) : "Loading the compiled Spezialitätenliste" }}
-            </span>
           </VaNavbarItem>
           <VaNavbarItem>
             <button
@@ -213,10 +209,6 @@ input::placeholder, textarea::placeholder { color: var(--ink-3) !important; opac
 }
 .navlink { font-size: var(--t-sm); font-weight: 500; text-decoration: none; }
 .navlink:hover { text-decoration: underline; }
-.art {
-  color: var(--ink-3); font-size: var(--t-xs); font-variant-numeric: tabular-nums;
-  margin-left: var(--s4);
-}
 
 /* A plain button. This is a 20px glyph in the masthead, and Vuestic's
    smallest button still carries a 32px box and a hover fill. */
@@ -319,7 +311,12 @@ input::placeholder, textarea::placeholder { color: var(--ink-3) !important; opac
   border-left: 3px solid var(--tone) !important;
   background: color-mix(in srgb, var(--tone) 7%, var(--tint-bg)) !important;
   font-size: var(--t-base); line-height: 1.6;
-  padding: var(--s4) !important;
+  /* Three longhands rather than the shorthand. `.panel` owns the left padding,
+     which is what lands this text on the same column as everything else on the
+     page, and a shorthand declared after it reset that to 16px. */
+  padding-top: var(--s4) !important;
+  padding-right: var(--s4) !important;
+  padding-bottom: var(--s4) !important;
   /* Vuestic centres an alert with `margin: y auto`, which puts a banner held
      to the measure in the middle of the column. */
   margin-left: 0 !important; margin-right: 0 !important;
@@ -355,8 +352,8 @@ mark.is-unknown  { border-bottom-style: dotted; }
   .page-title { font-size: 1.3rem; }
   .big-sub { font-size: var(--t-base); }
   .foot { gap: var(--s3) var(--s5); }
-  /* The artifact line says how much of the list is loaded, so it stays on a
-     phone; the masthead becomes two rows rather than dropping it. */
+  /* Two rows rather than a squeezed one: the wordmark and its descriptor take
+     the first, the link and the theme toggle the second. */
   .mast, .mast .va-navbar__content {
     height: auto !important; min-height: 0 !important;
     flex-wrap: wrap; row-gap: var(--s2);
@@ -365,7 +362,6 @@ mark.is-unknown  { border-bottom-style: dotted; }
   .mast .va-navbar__right {
     flex: 1 0 100%; justify-content: flex-start; gap: var(--s4); flex-wrap: wrap;
   }
-  .art { margin-left: 0; }
 }
 @media (max-width: 480px) {
   .subtitle { display: none; }

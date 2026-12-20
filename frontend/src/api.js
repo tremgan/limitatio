@@ -10,21 +10,11 @@ export const API = import.meta.env.VITE_API_BASE || "";
 
 export const FULL_CORPUS_TRADEMARKS = 1288;
 
-/** Which publication the answers came from, and how much of it is loaded.
+/** How much of the list is loaded.
  *
- *  The preview size is stated outright. A search box that silently knows 67 of
+ *  The preview size is stated outright. A search box that silently knows 65 of
  *  1,288 preparations makes a missing drug look unrestricted, when it is
  *  simply absent. */
-export function artifactLine(d) {
-  const m = /^(\d{4})-(\d{2})$/.exec(d?.snapshot || "");
-  const month = m
-    ? new Date(+m[1], +m[2] - 1).toLocaleString("en", { month: "long", year: "numeric" })
-    : d?.snapshot || "unknown";
-  const n = d?.trademarks || 0;
-  return `Spezialitätenliste ${month} · ${n} of `
-    + `${FULL_CORPUS_TRADEMARKS.toLocaleString("en")} preparations loaded`;
-}
-
 export function previewLine(d) {
   const n = d?.trademarks || 0;
   return `Preview: only ${n} preparations are loaded, out of `

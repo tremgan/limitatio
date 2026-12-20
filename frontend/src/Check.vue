@@ -214,7 +214,7 @@ function submit() {
     <!-- How much of the list is loaded is a fact about the corpus, so it reads
          as one. Given the amber panel of the caveat below it, two warnings
          opened the page and the one that matters lost its weight. -->
-    <p v-if="health" class="preview-line">{{ previewLine(health) }}</p>
+    <p v-if="health" class="preview-line indent">{{ previewLine(health) }}</p>
 
   <VaAlert color="warning" outline role="note" class="mb banner caveat panel">
     <b>Synthetic cases only.</b> Do not enter data about a real patient. This is a public
@@ -355,10 +355,14 @@ function submit() {
    things a reader has to know before typing. The cards below are the wide
    element, which is what makes the width look chosen rather than available. */
 .caveat { max-width: var(--measure); }
-/* A fact about the corpus, set as a line of the standfirst it follows. */
+/* A fact about the corpus, set as a line of the standfirst it follows. Top and
+   bottom only: the left and right come from `.indent`, which puts this on the
+   same column as the rest of the page, and a margin shorthand here outranks it
+   and zeroed them. */
 .preview-line {
   color: var(--ink-3); font-size: var(--t-sm); line-height: 1.55;
-  max-width: var(--measure); margin: calc(-1 * var(--s3)) 0 var(--s5);
+  max-width: var(--measure);
+  margin-top: calc(-1 * var(--s3)); margin-bottom: var(--s5);
 }
 /* The two ways in, side by side when there is room. A closed disclosure is a
    line of text, so stacking them wasted the width the form beside them uses. */
