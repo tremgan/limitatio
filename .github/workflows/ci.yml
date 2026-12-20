@@ -32,6 +32,11 @@ jobs:
       # in a checkout that has not built it. Building here is what stops that
       # skip from quietly becoming the normal state.
       - run: npm ci --prefix frontend
+      # The palette is written in main.js and App.vue and restated here, so the
+      # contrast check is the only thing holding the three in agreement. Run by
+      # hand it guards nothing: a value edited by eye lands unnoticed in
+      # whichever of the two themes nobody opened.
+      - run: npm test --prefix frontend
       - run: npm run build --prefix frontend
       - run: uv run ruff check .
       - run: uv run pytest -q

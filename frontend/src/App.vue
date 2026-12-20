@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted, provide } from "vue";
+import { useColors } from "vuestic-ui";
 import Check from "./Check.vue";
 import Demo from "./Demo.vue";
 import { artifactLine, API } from "./api.js";
@@ -11,6 +12,20 @@ import { artifactLine, API } from "./api.js";
 const onDemo = location.pathname.startsWith("/demo");
 const health = ref(null);
 provide("health", health);
+
+// The theme this load started in was decided before paint by the script in
+// index.html; read it back rather than ask the storage a second time.
+const { applyPreset } = useColors();
+const theme = ref(document.documentElement.dataset.theme || "light");
+
+function flipTheme() {
+  theme.value = theme.value === "dark" ? "light" : "dark";
+  // Vuestic's variables and the page's own tokens are two systems: the preset
+  // moves every `var(--va-*)`, the attribute moves everything in `:root` here.
+  applyPreset(theme.value);
+  document.documentElement.dataset.theme = theme.value;
+  try { localStorage.setItem("theme", theme.value); } catch (e) { /* private window */ }
+}
 
 onMounted(async () => {
   health.value = await fetch(`${API}/healthz`).then(r => r.json()).catch(() => null);
@@ -24,19 +39,26 @@ onMounted(async () => {
         <template #left>
           <VaNavbarItem class="title">limitatio</VaNavbarItem>
           <VaNavbarItem class="subtitle">
-            {{ onDemo ? "worked examples" : "Swiss coverage checker" }}
+            {{ onDemo ? "demo" : "Swiss coverage checker" }}
           </VaNavbarItem>
         </template>
         <template #right>
           <VaNavbarItem>
             <a class="navlink" :href="onDemo ? '/' : '/demo'">
-              {{ onDemo ? "Check your own case" : "See a worked example" }}
+              {{ onDemo ? "Check your own case" : "See the demo" }}
             </a>
           </VaNavbarItem>
           <VaNavbarItem>
             <span class="art">
               {{ health ? artifactLine(health) : "Loading the compiled Spezialitätenliste" }}
             </span>
+          </VaNavbarItem>
+          <VaNavbarItem>
+            <button
+              class="themer" type="button" @click="flipTheme"
+              :aria-label="`Switch to the ${theme === 'dark' ? 'light' : 'dark'} theme`">
+              <span aria-hidden="true">{{ theme === "dark" ? "☀" : "☾" }}</span>
+            </button>
           </VaNavbarItem>
         </template>
       </VaNavbar>
@@ -46,20 +68,24 @@ onMounted(async () => {
       <main class="wrap">
         <Demo v-if="onDemo" />
         <Check v-else />
+      </main>
 
-        <footer class="foot indent">
+      <!-- Outside `main`, which is what makes it a `contentinfo` landmark: a
+           `footer` nested in main is just a div as far as landmark navigation
+           goes, so its links were unreachable that way. -->
+      <footer class="wrap foot-wrap">
+        <div class="foot indent">
           <span v-if="onDemo"><a href="/">Check your own case</a></span>
           <span v-else>
             Compiled from the BAG
             <a href="https://epl.bag.admin.ch/" target="_blank" rel="noopener">ePL</a> open API
           </span>
-          <span><a href="/docs">API docs</a></span>
           <span>
             <a href="https://github.com/tremgan/limitatio" target="_blank" rel="noopener">
               Source</a>
           </span>
-        </footer>
-      </main>
+        </div>
+      </footer>
     </template>
   </VaLayout>
 </template>
@@ -80,6 +106,26 @@ onMounted(async () => {
   --page:      #fafbfc;
   --accent:    #1a4d7a;
 
+  /* What a tint is mixed into and what tinted lettering is mixed toward. The
+     kind colours and the verdict tones are one palette in both themes -- a
+     condition does not change meaning in the dark -- so only these two
+     anchors and the tint strength flip, rather than nine colours twice. */
+  --tint-bg:   #ffffff;
+  --tint-fg:   #000000;
+  --mark-tint: 14%;
+
+  /* The demo is three case files, so it is drawn as one: a manila folder with
+     a cut tab per patient and the letter on a sheet inside it. Only this page
+     uses them, but they live here because the dark values have to be written
+     against the same ramp as everything else. */
+  --folder:      #e2d4b0;
+  /* A closed tab is only a shade behind the open one: card stock this
+     saturated cannot go darker and still carry the trademark beside the
+     patient's name. The 3px it sits lower does the rest of the work. */
+  --folder-back: #dbcca4;
+  --paper:       #ffffff;
+  --paper-edge:  #ddd7c6;
+
   --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px;
   --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
 
@@ -96,7 +142,45 @@ onMounted(async () => {
      the 13px, 15px and 17px blocks to a single edge. */
   --measure: 36rem;
 
-  --va-font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --va-font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* The letter on the demo's sheet, and nothing else. A document voice against
+     the UI's: system faces only, since the page already pays for one webfont
+     and a letter does not need a second. */
+  --doc-serif: ui-serif, Georgia, "Iowan Old Style", "Times New Roman", serif;
+}
+
+/* Keyed off the attribute index.html sets before paint, never off the media
+   query alone: the toggle has to be able to disagree with the system. The ramp
+   is the light one read upwards, on two near-blacks rather than one, so a card
+   still separates from the page without a shadow. */
+:root[data-theme="dark"] {
+  --ink:       #e8ecf1;
+  --ink-2:     #aab4c0;
+  --ink-3:     #8793a1;
+  --rule:      #273041;
+  --rule-soft: #1b2230;
+  --surface:   #111827;
+  --surface-2: #0f172a;
+  --page:      #0b1220;
+  /* The accent goes lighter here than `primary` does. A link is text with
+     the page behind it and no fill of its own, so the navy that carries white
+     lettering on a button measures 2.1:1 as a link on this page. */
+  --accent:    #7cb4e8;
+
+  --tint-bg:   #111827;
+  --tint-fg:   #ffffff;
+  /* 14% of a 600-level hue vanishes against a near-black card. */
+  --mark-tint: 26%;
+
+  /* Grey card stock in the dark. At this value the warm hue reads as a brown
+     smear against a cool slate page, so the folder keeps only its lightness
+     and sits in the page's own neutral. */
+  --folder:      #39404e;
+  --folder-back: #2d3340;
+  --paper:       #171d29;
+  --paper-edge:  #2c3444;
+
+  color-scheme: dark;
 }
 
 html { -webkit-text-size-adjust: 100%; }
@@ -110,10 +194,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
-input::placeholder, textarea::placeholder { color: #5f6a76 !important; opacity: 1 !important; }
-:root { --va-input-placeholder-text-color: #5f6a76; }
+input::placeholder, textarea::placeholder { color: var(--ink-3) !important; opacity: 1 !important; }
+:root { --va-input-placeholder-text-color: var(--ink-3); }
 
 .wrap { max-width: 940px; margin: 0 auto; padding: var(--s7) var(--s5) var(--s8); }
+/* The footer carries the column's width. Its vertical padding belongs to
+   the content above, so it is dropped here. */
+.foot-wrap { padding-top: 0; padding-bottom: var(--s7); }
 
 /* Masthead: a hairline rule rather than a shadow. */
 .mast { border-bottom: 1px solid var(--rule); box-shadow: none !important; }
@@ -130,6 +217,17 @@ input::placeholder, textarea::placeholder { color: #5f6a76 !important; opacity: 
   color: var(--ink-3); font-size: var(--t-xs); font-variant-numeric: tabular-nums;
   margin-left: var(--s4);
 }
+
+/* A plain button. This is a 20px glyph in the masthead, and Vuestic's
+   smallest button still carries a 32px box and a hover fill. */
+.themer {
+  display: grid; place-items: center;
+  width: 28px; height: 28px; margin-left: var(--s3); padding: 0;
+  background: none; border: 1px solid transparent; border-radius: 3px;
+  color: var(--ink-3); font-size: 15px; line-height: 1; cursor: pointer;
+}
+.themer:hover { color: var(--ink); border-color: var(--rule); }
+.themer:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Page title and standfirst: the one place size alone carries the hierarchy. */
 .page-title {
@@ -217,9 +315,9 @@ input::placeholder, textarea::placeholder { color: #5f6a76 !important; opacity: 
 .banner {
   --tone: var(--va-warning);
   border-radius: 0 3px 3px 0 !important;
-  border: 1px solid color-mix(in srgb, var(--tone) 26%, #fff) !important;
+  border: 1px solid color-mix(in srgb, var(--tone) 26%, var(--tint-bg)) !important;
   border-left: 3px solid var(--tone) !important;
-  background: color-mix(in srgb, var(--tone) 7%, #fff) !important;
+  background: color-mix(in srgb, var(--tone) 7%, var(--tint-bg)) !important;
   font-size: var(--t-base); line-height: 1.6;
   padding: var(--s4) !important;
   /* Vuestic centres an alert with `margin: y auto`, which puts a banner held
@@ -240,7 +338,7 @@ details > summary::marker { color: var(--ink-3); }
 .prose { line-height: 1.75; white-space: pre-wrap; max-width: var(--measure); }
 .prose.small { font-size: var(--t-sm); color: var(--ink-3); }
 mark {
-  background: color-mix(in srgb, var(--kind) 14%, transparent);
+  background: color-mix(in srgb, var(--kind) var(--mark-tint), transparent);
   color: inherit; padding: .1em .15em; border-radius: 2px;
   border-bottom: 2px solid var(--kind); cursor: help;
 }

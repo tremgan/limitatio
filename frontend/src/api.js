@@ -33,6 +33,14 @@ export function previewLine(d) {
     + `not because it carries no Limitatio.`;
 }
 
+/** The request body `/check` is posted, built in one place so the demo can
+ *  print the exact thing it sends rather than a second copy that drifts. */
+export function checkBody(trademark, patientCase, indicationCode) {
+  const body = { trademark, case: patientCase };
+  if (indicationCode) body.indication_code = indicationCode;
+  return body;
+}
+
 /** Post a case; resolve to `{ result }` or `{ note }`.
  *
  *  The wait takes a second whatever the server does. Evaluation is a scan over
@@ -46,8 +54,7 @@ export function previewLine(d) {
  *  is HTML, so `r.json()` throws on the error path too.
  */
 export async function check(trademark, patientCase, indicationCode) {
-  const body = { trademark, case: patientCase };
-  if (indicationCode) body.indication_code = indicationCode;
+  const body = checkBody(trademark, patientCase, indicationCode);
   try {
     const [r] = await Promise.all([
       fetch(`${API}/check`, {

@@ -4,7 +4,13 @@ import vue from "@vitejs/plugin-vue";
 // The API is the one running from the repo; only the page is new. Proxying
 // keeps every call same-origin, so nothing here depends on the CORS rule the
 // deployed app sets.
-const api = { target: "http://127.0.0.1:8000", changeOrigin: true };
+//
+// `API_ORIGIN=https://api.limitatio.ch npm run dev` points the proxy at the
+// deployed API instead, for working on the page against the real corpus: a
+// local API on an empty database answers every call with nothing, which on the
+// page is indistinguishable from the API being down. The default stays local
+// so nobody's dev server talks to production without saying so.
+const api = { target: process.env.API_ORIGIN || "http://127.0.0.1:8000", changeOrigin: true };
 
 export default defineConfig({
   plugins: [vue()],
