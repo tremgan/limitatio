@@ -52,10 +52,16 @@ jobs:
         env:
           LIMITATIO_DB_URL: ${{ secrets.LIMITATIO_DB_URL }}
 
+      # `--min-replicas 1` on every roll, because the scale setting lives in
+      # Azure and a recreated app comes back at zero. At zero the first request
+      # after an idle period waits for a container to start: 21.9 s to
+      # `/healthz`, against 0.19 s warm. An idle replica bills at the reduced
+      # idle rate, which is the price of the site answering on the first click.
       - name: Roll the API
         run: |
           az containerapp update -n "$API_APP" -g "$RG" \
             --image "$ACR.azurecr.io/limitatio-api:${GITHUB_SHA::7}" \
+            --min-replicas 1 \
             --query "properties.latestRevisionName" -o tsv
 
       - name: Verify what is actually live

@@ -32,10 +32,13 @@ jobs:
             -t "$ACR.azurecr.io/limitatio-web:${GITHUB_SHA::7}" frontend
           docker push "$ACR.azurecr.io/limitatio-web:${GITHUB_SHA::7}"
 
+      # Held at one replica for the same reason as the API: a cold start cost
+      # the first visitor 14.7 s on `/`, where a warm replica answers in 0.06 s.
       - name: Roll the page
         run: |
           az containerapp update -n "$WEB_APP" -g "$RG" \
             --image "$ACR.azurecr.io/limitatio-web:${GITHUB_SHA::7}" \
+            --min-replicas 1 \
             --query "properties.latestRevisionName" -o tsv
 
       - name: Verify what is actually live
