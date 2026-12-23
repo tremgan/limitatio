@@ -34,11 +34,13 @@ jobs:
 
       # Held at one replica for the same reason as the API: a cold start cost
       # the first visitor 14.7 s on `/`, where a warm replica answers in 0.06 s.
+      # Sized the same, and nginx serving three static files has even less use
+      # for a gigabyte than the evaluator does.
       - name: Roll the page
         run: |
           az containerapp update -n "$WEB_APP" -g "$RG" \
             --image "$ACR.azurecr.io/limitatio-web:${GITHUB_SHA::7}" \
-            --min-replicas 1 \
+            --min-replicas 1 --cpu 0.25 --memory 0.5Gi \
             --query "properties.latestRevisionName" -o tsv
 
       - name: Verify what is actually live
