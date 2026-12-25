@@ -263,7 +263,7 @@ function tabKey(e, i) {
    between the stock and the tab cut from it. Zeroed here so both offsets below
    are measured from the edge itself. */
 .tabs :deep(.va-tabs__container) { margin: 0 !important; }
-/* No gap: three tabs cut into the edge of one folder. The -1px closes the
+/* No gap: the tabs are cut into the edge of one folder. The -1px closes the
    doubled border where two of them meet. */
 .tabs :deep(.va-tabs__content) { gap: 0; }
 .tabs :deep(.va-tabs__slider-wrapper) { display: none !important; }
